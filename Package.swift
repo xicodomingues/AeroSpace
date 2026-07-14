@@ -55,6 +55,11 @@ let package = Package(
             path: "Sources/PrivateApi",
             publicHeadersPath: "include",
             swiftSettings: strictSwiftSettings,
+            linkerSettings: [
+                // _SLPSSetFrontProcessWithOptions / SLPSPostEventRecordTo (used by aeroMakeKeyWindow for
+                // the issue #101 cross-monitor focus fix) live in the private SkyLight framework.
+                .unsafeFlags(["-F/System/Library/PrivateFrameworks", "-framework", "SkyLight"]),
+            ],
         ),
         .macro(
             name: "Macros",
