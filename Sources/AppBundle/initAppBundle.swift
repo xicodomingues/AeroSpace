@@ -33,6 +33,8 @@ var experimentalNativeTabs: Bool { unsafe _experimentalNativeTabs == true }
                 .min()?
                 .focusWorkspace()
         }
+        let restoredLayout = PersistedLayout.load()
+        if let restoredLayout { seedClosedWindowsCache(restoredLayout) }
         await runHeavyCompleteRefreshSession(
             .startup,
             // It's important for the first initialization to be non cancellable
@@ -41,9 +43,14 @@ var experimentalNativeTabs: Bool { unsafe _experimentalNativeTabs == true }
             layoutWorkspaces: false,
         )
         try await runLightSession(.startup, .forceRun) {
-            smartLayoutAtStartup()
+            if !PersistedLayout.didRestore {
+                smartLayoutAtStartup()
+            } else if let name = PersistedLayout.focusedWorkspaceAtLoad {
+                _ = Workspace.get(byName: name).focusWorkspace()
+            }
             _ = await config.afterStartupCommand.run(.defaultEnv, .emptyStdin)
         }
+        PersistedLayout.isSavingEnabled = true
     }
 }
 
