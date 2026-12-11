@@ -33,7 +33,7 @@ struct SubscribeCmdArgsTest {
             case .failure(let err):
                 let expectedMsg = """
                     ERROR: Can't parse 'unknown-event'.
-                           Possible values: (focus-changed|focused-monitor-changed|focused-workspace-changed|mode-changed|window-detected|binding-triggered|window-moved)
+                           Possible values: (focus-changed|focused-monitor-changed|focused-workspace-changed|mode-changed|window-detected|binding-triggered|window-moved|window-closed)
                     """
                 assertEquals(err, .init(expectedMsg, 2))
         }

@@ -77,6 +77,9 @@ struct ClientServerTest {
             (.focusedMonitorChanged(workspace: "2", monitorId_oneBased: 1),
              #"{"_event":"focused-monitor-changed","monitorId":1,"workspace":"2"}"#),
 
+            (.windowClosed(windowId: 456, workspace: "2"),
+             #"{"_event":"window-closed","windowId":456,"workspace":"2"}"#),
+
             (.workspaceChanged(workspace: "2", prevWorkspace: "1"),
              #"{"_event":"focused-workspace-changed","prevWorkspace":"1","workspace":"2"}"#),
 
@@ -108,6 +111,7 @@ struct ClientServerTest {
             (#"{"_event":"window-detected","windowId":456}"#, .windowDetected),
             (#"{"_event":"binding-triggered","mode":"main","binding":"alt-h"}"#, .bindingTriggered),
             (#"{"_event":"window-moved","windowId":456,"workspace":"2","prevWorkspace":"1"}"#, .windowMoved),
+            (#"{"_event":"window-closed","windowId":456,"workspace":"2"}"#, .windowClosed),
         ]
         for (json, expectedEventType) in testData {
             let data = json.data(using: .utf8)!

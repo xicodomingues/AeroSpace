@@ -52,6 +52,8 @@ binding-triggered:: Fired when a keyboard binding is triggered. Includes `bindin
 
 window-moved:: Fired when a window moves to another workspace, visible or not. Includes `windowId`, `workspace`, `prevWorkspace`.
 
+window-closed:: Fired when AeroSpace drops a closed window, with the workspace it was on. Includes `windowId`, `workspace`.
+
 // =========================================================== Output Format
 include::util/conditional-output-format-header.adoc[]
 
