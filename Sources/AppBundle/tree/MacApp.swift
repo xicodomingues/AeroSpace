@@ -152,12 +152,13 @@ final class MacApp: AbstractApp {
         // across monitors when "Displays have separate Spaces" is on. Use the private SkyLight API to
         // key the exact window (see aeroMakeKeyWindow). The private call is bracketed by a best-effort
         // crash flag so it disables itself on next launch if it ever crashes (checkFocusPrivateApiCrashGuard).
-        if NSScreen.screensHaveSeparateSpaces, monitors.count > 1,
-           !UserDefaults.standard.bool(forKey: privateFocusApiDisabledKey)
+        if NSScreen.screensHaveSeparateSpaces, globalUnsortedMonitorInfos.count > 1,
+           !UserDefaults.standard.bool(forKey: privateFocusApiDisabledKey),
+           let nativeWindowId = nativeWindowId(of: windowId)
         {
             MacApp.focusJob = withWindowAsync(windowId, .cancellable) { [pid] window, job in
                 UserDefaults.standard.set(true, forKey: privateFocusApiInUseKey)
-                aeroMakeKeyWindow(pid, windowId)
+                aeroMakeKeyWindow(pid, nativeWindowId)
                 UserDefaults.standard.set(false, forKey: privateFocusApiInUseKey)
                 AXUIElementPerformAction(window, kAXRaiseAction as CFString)
             }
@@ -375,23 +376,21 @@ final class MacApp: AbstractApp {
                 // Second line of defence against lock screen. See the first line of defence: closedWindowsCache
                 // Second and third lines of defence are technically needed only to avoid potential flickering
                 if frontmostAppBundleId != lockScreenAppBundleId {
-                    aliveOrInvisible = try aliveOrInvisible.filter {
+                    aliveOrInvisible = try aliveOrInvisible.filter { entry in
                         try job.checkCancellation()
-                        return switch $0.value.ax.containingNativeWindowId() {
-                            case .succ, .timeout: true
+                        switch entry.value.ax.containingNativeWindowId() {
+                            case .succ, .timeout: return true
                             case .fail:
                                 // Displays asleep (and other moments when accessibility goes blank without the lock screen in
                                 // front): the window is not closed while the window server still shows it. Dropping it here
                                 // makes it a brand new window on wake, placed by on-window-detected or on the focused workspace.
                                 // A closing window is on screen too while it fades out, so with the displays awake it is kept
                                 // only for a short grace period, and looked at again (BlankAxGrace).
-                                {
-                                    let asleep = CGDisplayIsAsleep(CGMainDisplayID()) != 0
-                                    let kept = isOnScreenInWindowServer($0.key) && (asleep || keepBlankWhileAwake)
-                                    if kept && !asleep { keptWhileAwake = true }
-                                    aeroDebugLog("ax blank for window \($0.key) of \(nsApp.bundleIdentifier ?? "?"): \(kept ? "kept, still on screen" : "dead") (displays \(asleep ? "asleep" : "awake"))")
-                                    return kept
-                                }()
+                                let asleep = CGDisplayIsAsleep(CGMainDisplayID()) != 0
+                                let kept = isOnScreenInWindowServer(entry.key) && (asleep || keepBlankWhileAwake)
+                                if kept && !asleep { keptWhileAwake = true }
+                                aeroDebugLog("ax blank for window \(entry.key) of \(nsApp.bundleIdentifier ?? "?"): \(kept ? "kept, still on screen" : "dead") (displays \(asleep ? "asleep" : "awake"))")
+                                return kept
                         }
                     }
                 }

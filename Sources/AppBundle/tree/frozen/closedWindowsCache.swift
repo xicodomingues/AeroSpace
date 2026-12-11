@@ -9,7 +9,7 @@ import Common
 /// so that once the screen is unlocked, AeroSpace could restore windows to where they were
 @MainActor private var closedWindowsCache = FrozenWorld(monitors: [], windowIds: [])
 
-struct FrozenMonitor: Sendable {
+struct FrozenMonitor: Sendable, Codable {
     let visibleWorkspace: String
     let topLeftCorner: Point
     let workspaces: [FrozenWorkspace]
@@ -21,7 +21,7 @@ struct FrozenMonitor: Sendable {
     }
 }
 
-struct FrozenWorkspace: Sendable {
+struct FrozenWorkspace: Sendable, Codable {
     let name: String
     let rootTilingNode: FrozenContainer
     let floatingWindows: [FrozenWindow]
@@ -112,15 +112,18 @@ private func restoreTreeRecursive(frozenContainer: FrozenContainer, parent: NonL
         frozenContainer.layout,
         index: index,
     )
+    // Frozen child index -> the node bound for it. The most recent order is by frozen index, and a skipped
+    // child (below) shifts the indices of the real children.
+    var restored: [Int: TreeNode] = [:]
     defer {
         for index in frozenContainer.childIndicesInMruOrder.reversed() {
-            container.children.getOrNil(atIndex: index)?.markAsMostRecentChild()
+            restored[index]?.markAsMostRecentChild()
         }
     }
 
     // A window that is gone (closed since, or not detected yet at startup) is skipped and the rest keep their
     // order: stopping here would leave every later window where it was detected, off its workspace.
-    for child in frozenContainer.children {
+    for (frozenIndex, child) in frozenContainer.children.enumerated() {
         switch child {
             case .window(let w):
                 guard let window = MacWindow.get(byId: w.id) else { continue }
@@ -128,6 +131,7 @@ private func restoreTreeRecursive(frozenContainer: FrozenContainer, parent: NonL
             case .container(let c):
                 restoreTreeRecursive(frozenContainer: c, parent: container, index: INDEX_BIND_LAST)
         }
+        restored[frozenIndex] = container.children.last
     }
     return true
 }
