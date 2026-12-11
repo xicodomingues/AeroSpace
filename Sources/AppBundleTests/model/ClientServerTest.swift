@@ -88,6 +88,9 @@ struct ClientServerTest {
 
             (.bindingTriggered(mode: "main", binding: "alt-h"),
              #"{"_event":"binding-triggered","binding":"alt-h","mode":"main"}"#),
+
+            (.windowMoved(windowId: 456, workspace: "2", prevWorkspace: "1"),
+             #"{"_event":"window-moved","prevWorkspace":"1","windowId":456,"workspace":"2"}"#),
         ]
         for (event, expectedJson) in testData {
             let data = try! encoder.encode(event)
@@ -104,6 +107,7 @@ struct ClientServerTest {
             (#"{"_event":"mode-changed","mode":"resize"}"#, .modeChanged),
             (#"{"_event":"window-detected","windowId":456}"#, .windowDetected),
             (#"{"_event":"binding-triggered","mode":"main","binding":"alt-h"}"#, .bindingTriggered),
+            (#"{"_event":"window-moved","windowId":456,"workspace":"2","prevWorkspace":"1"}"#, .windowMoved),
         ]
         for (json, expectedEventType) in testData {
             let data = json.data(using: .utf8)!

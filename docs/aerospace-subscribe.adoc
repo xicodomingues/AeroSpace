@@ -50,6 +50,8 @@ window-detected:: Fired when a new window is detected. Includes `windowId`, `wor
 
 binding-triggered:: Fired when a keyboard binding is triggered. Includes `binding`, `mode`.
 
+window-moved:: Fired when a window moves to another workspace, visible or not. Includes `windowId`, `workspace`, `prevWorkspace`.
+
 // =========================================================== Output Format
 include::util/conditional-output-format-header.adoc[]
 

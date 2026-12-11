@@ -71,6 +71,7 @@ open class TreeNode: Equatable, AeroAny {
             die("Binding is possible only to alive TilingContainers")
         }
 
+        let workspaceBefore = (self as? Window)?.nodeWorkspace
         let result = unbindIfBound()
 
         if newParent === NilTreeNode.instance {
@@ -99,6 +100,9 @@ open class TreeNode: Equatable, AeroAny {
         // 2. Misbehaved apps that abuse real window as popups https://github.com/nikitabobko/AeroSpace/issues/106 (the
         //    last appeared window, is not necessarily the one that has the focus)
         markAsMostRecentChild()
+        if let window = self as? Window, let before = workspaceBefore, let after = window.nodeWorkspace, before !== after {
+            broadcastEvent(.windowMoved(windowId: window.windowId, workspace: after.name, prevWorkspace: before.name))
+        }
         return result
     }
 

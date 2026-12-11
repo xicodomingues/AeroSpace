@@ -34,6 +34,10 @@ public struct ServerEvent: Codable, Sendable {
         ServerEvent(_event: .workspaceChanged, workspace: workspace, prevWorkspace: prevWorkspace)
     }
 
+    public static func windowMoved(windowId: OpaqueWindowId, workspace: String, prevWorkspace: String) -> ServerEvent {
+        ServerEvent(_event: .windowMoved, windowId: windowId, workspace: workspace, prevWorkspace: prevWorkspace)
+    }
+
     public static func modeChanged(mode: String?) -> ServerEvent {
         ServerEvent(_event: .modeChanged, mode: mode)
     }
