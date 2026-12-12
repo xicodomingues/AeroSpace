@@ -183,6 +183,7 @@ public enum FormatVar: RawRepresentable, Equatable, CaseIterable, Sendable {
         case windowTitle = "window-title"
         case windowLayout = "window-layout" // An alias for windowParentContainerLayout
         case windowParentContainerLayout = "window-parent-container-layout"
+        case windowDfsIndex = "window-dfs-index"
     }
 
     public enum WorkspaceFormatVar: String, Equatable, CaseIterable, Sendable {

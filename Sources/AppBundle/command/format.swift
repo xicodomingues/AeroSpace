@@ -162,6 +162,7 @@ extension FormatVar {
                     case .windowIsFullscreen: .success(.bool(w.window.isFullscreen))
                     case .windowTitle: .success(.string(w.title.orDie("Title wasn't prefetched")))
                     case .windowLayout, .windowParentContainerLayout: toLayoutResult(w: w.window)
+                    case .windowDfsIndex: .success(toDfsIndex(w: w.window).map(Primitive.int) ?? .string("NULL-WINDOW-DFS-INDEX"))
                 }
             case (.workspace(let w), .workspace(let f)):
                 return switch f {
@@ -243,6 +244,10 @@ private func toLayoutString(tc: TilingContainer) -> String {
         case (.accordion, .h): return LayoutCmdArgs.LayoutDescription.h_accordion.rawValue
         case (.accordion, .v): return LayoutCmdArgs.LayoutDescription.v_accordion.rawValue
     }
+}
+
+@MainActor private func toDfsIndex(w: Window) -> Int? {
+    w.nodeWorkspace?.rootTilingContainer.allInhabitedLeafWindowsRecursive.firstIndex(of: w)
 }
 
 private func toLayoutResult(w: Window) -> Result<Primitive, InterVarExpansionError> {

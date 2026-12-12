@@ -201,4 +201,72 @@ struct ListWindowsTest {
         assertEquals(mismatching.exitCode.rawValue, 0)
         assertEquals(mismatching.stdout, [])
     }
+
+    private func dfsIndices(_ workspace: String) async -> [String] {
+        let result = await parseCommand("list-windows --workspace \(workspace) --format '%{window-id} %{window-dfs-index}'").cmdOrDie.run(.defaultEnv, .emptyStdin)
+        assertEquals(result.exitCode.rawValue, 0)
+        return result.stdout.sorted()
+    }
+
+    @Test func testDfsIndexOfAccordionDoesNotDependOnFocus() async {
+        let root = Workspace.get(byName: "a").rootTilingContainer
+        root.layout = .accordion
+        TestWindow.new(id: 1, parent: root)
+        let second = TestWindow.new(id: 2, parent: root)
+        let third = TestWindow.new(id: 3, parent: root)
+        TestWindow.new(id: 4, parent: root)
+        assertEquals(second.focusWindow(), true)
+        assertEquals(await dfsIndices("a"), ["1 0", "2 1", "3 2", "4 3"])
+        assertEquals(third.focusWindow(), true)
+        assertEquals(await dfsIndices("a"), ["1 0", "2 1", "3 2", "4 3"])
+    }
+
+    @Test func testDfsIndexOfSplitInsideAccordion() async {
+        let root = Workspace.get(byName: "a").rootTilingContainer
+        root.layout = .accordion
+        // The ids don't follow the tree order
+        TestWindow.new(id: 4, parent: root)
+        TilingContainer.newVTiles(parent: root, adaptiveWeight: 1).apply {
+            TestWindow.new(id: 3, parent: $0)
+            TestWindow.new(id: 2, parent: $0)
+        }
+        TestWindow.new(id: 1, parent: root)
+        assertEquals(await dfsIndices("a"), ["1 3", "2 2", "3 1", "4 0"])
+    }
+
+    @Test func testDfsIndexOnHiddenWorkspace() async {
+        assertEquals(Workspace.get(byName: "b").focusWorkspace(), true)
+        let hidden = Workspace.get(byName: "a")
+        TestWindow.new(id: 1, parent: hidden.rootTilingContainer)
+        TestWindow.new(id: 2, parent: hidden.rootTilingContainer)
+        assertEquals(hidden.isVisible, false)
+        assertEquals(await dfsIndices("a"), ["1 0", "2 1"])
+    }
+
+    @Test func testDfsIndexOfWindowsOutsideOfTilingTree() async {
+        let workspace = Workspace.get(byName: "a")
+        TestWindow.new(id: 1, parent: workspace.floatingWindowsContainer)
+        TestWindow.new(id: 2, parent: workspace.rootTilingContainer)
+        TestWindow.new(id: 3, parent: workspace.macOsNativeFullscreenWindowsContainer)
+        TestWindow.new(id: 4, parent: workspace.macOsNativeHiddenAppsWindowsContainer)
+        TestWindow.new(id: 5, parent: workspace.rootTilingContainer)
+        assertEquals(await dfsIndices("a"), [
+            "1 NULL-WINDOW-DFS-INDEX",
+            "2 0",
+            "3 NULL-WINDOW-DFS-INDEX",
+            "4 NULL-WINDOW-DFS-INDEX",
+            "5 1",
+        ])
+    }
+
+    @Test func testDfsIndexDoesNotChangeTheListing() async {
+        let workspace = Workspace.get(byName: "a")
+        TestWindow.new(id: 3, parent: workspace.rootTilingContainer)
+        TestWindow.new(id: 1, parent: workspace.floatingWindowsContainer)
+        TestWindow.new(id: 2, parent: workspace.rootTilingContainer)
+        let without = await parseCommand("list-windows --all --format '%{window-id}'").cmdOrDie.run(.defaultEnv, .emptyStdin)
+        let with = await parseCommand("list-windows --all --format '%{window-id} %{window-dfs-index}'").cmdOrDie.run(.defaultEnv, .emptyStdin)
+        assertEquals(without.stdout.count, 3)
+        assertEquals(with.stdout.map { String($0.prefix { $0 != " " }) }, without.stdout)
+    }
 }
