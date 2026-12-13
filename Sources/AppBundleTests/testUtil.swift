@@ -70,6 +70,8 @@ func setUpWorkspacesForTests() {
     TestApp.shared.windows = []
 
     global_layoutForNextDetectedWindow = nil
+    global_assignedWindows = []
+    assignNextWindowNow = { Date() }
 }
 
 extension ParsedCmd {

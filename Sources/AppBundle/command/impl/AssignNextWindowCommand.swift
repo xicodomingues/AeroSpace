@@ -1,0 +1,114 @@
+import AppKit
+import Common
+
+struct AssignNextWindowCommand: Command {
+    let args: AssignNextWindowCmdArgs
+    /*conforms*/ let shouldResetClosedWindowsCache = false
+
+    func run(_ env: CmdEnv, _ io: CmdIo) -> BinaryExitCode {
+        dropExpiredAssignments()
+        let workspace = args.target.val.raw
+        if args.cancel {
+            let match = global_assignedWindows.firstIndex {
+                $0.appId == args.appIdOrAny && $0.pid == args.pid && $0.workspace == workspace
+            }
+            if let match { global_assignedWindows.remove(at: match) }
+            return .succ
+        }
+        global_assignedWindows.append(AssignedWindow(
+            appId: args.appIdOrAny,
+            pid: args.pid,
+            workspace: workspace,
+            fill: args.fill,
+            deadline: assignNextWindowNow().addingTimeInterval(args.timeoutOrDefault),
+        ))
+        return .succ
+    }
+}
+
+struct AssignedWindow {
+    let appId: String
+    let pid: Int32?
+    let workspace: String
+    let fill: Bool
+    let deadline: Date
+}
+
+/// A global like `global_layoutForNextDetectedWindow`: it survives `reload-config`
+@MainActor var global_assignedWindows: [AssignedWindow] = []
+@MainActor var assignNextWindowNow: () -> Date = { Date() }
+
+@MainActor
+private func dropExpiredAssignments() {
+    let now = assignNextWindowNow()
+    global_assignedWindows.removeAll { $0.deadline <= now }
+}
+
+/// Runs before the `window-detected` event, so the event names the assigned workspace
+@MainActor
+func applyAssignedWorkspace(to window: Window) {
+    switch window.windowParentCases {
+        case .tilingContainer, .floatingWindowsContainer: break
+        // Moving a minimized or fullscreen window would bind it back into the layout
+        default: return
+    }
+    dropExpiredAssignments()
+    let appId = window.app.rawAppBundleId
+    guard let index = global_assignedWindows.firstIndex(where: {
+        ($0.appId == "*" || $0.appId == appId) && ($0.pid == nil || $0.pid == window.app.pid)
+    }) else { return }
+    let record = global_assignedWindows.remove(at: index)
+    let workspace = Workspace.get(byName: record.workspace)
+    _ = moveWindowToWorkspace(window, workspace, CmdIoImpl.emptyStdinIgnoringOut, focusFollowsWindow: false, failIfNoop: false)
+    if record.fill && !workspace.isVisible {
+        parkFilled(window, workspace)
+    }
+}
+
+@MainActor
+private func parkFilled(_ window: Window, _ workspace: Workspace) {
+    let monitor = workspace.workspaceMonitorInfo
+    let area = monitor.visibleRectPaddedByOuterGaps
+    let size = CGSize(width: area.width, height: area.height - 1) // as layoutWorkspace sizes it
+    let origin: Point
+    switch optimalHideCorner(of: monitor) {
+        case .bottomLeftCorner:
+            origin = monitor.visibleRect.bottomLeftCorner + Point(x: 1 - size.width, y: -1)
+        case .bottomRightCorner:
+            origin = monitor.visibleRect.bottomRightCorner - Point(x: 1, y: 1)
+    }
+    window.setAxFramePositionThenSize(origin, size)
+}
+
+extension Window {
+    /// Position first: the window then grows away from the screen. `setAxFrame` sets the size first
+    @MainActor
+    fileprivate func setAxFramePositionThenSize(_ topLeft: Point, _ size: CGSize) {
+        if let mac = self as? MacWindow {
+            mac.macApp.setAxFramePositionThenSize(windowId, topLeft, size)
+        } else {
+            setAxFrame(topLeft, nil)
+            setAxFrame(nil, size)
+        }
+    }
+}
+
+/// Same choice as the one in `layoutWorkspaces`, which keeps it in a local
+@MainActor
+private func optimalHideCorner(of monitor: MonitorInfo) -> OptimalHideCorner {
+    let monitors = globalUnsortedMonitorInfos
+    let xOff = monitor.width * 0.1
+    let yOff = monitor.height * 0.1
+    let brc1 = monitor.rect.bottomRightCorner + Point(x: 2, y: -yOff)
+    let brc2 = monitor.rect.bottomRightCorner + Point(x: -xOff, y: 2)
+    let brc3 = monitor.rect.bottomRightCorner + Point(x: 2, y: 2)
+    let blc1 = monitor.rect.bottomLeftCorner + Point(x: -2, y: -yOff)
+    let blc2 = monitor.rect.bottomLeftCorner + Point(x: xOff, y: 2)
+    let blc3 = monitor.rect.bottomLeftCorner + Point(x: -2, y: 2)
+    func contains(_ monitor: MonitorInfo, _ point: Point) -> Int { monitor.rect.contains(point) ? 1 : 0 }
+    let important = 10
+    return monitors.sumOfInt { contains($0, blc1) + contains($0, blc2) + important * contains($0, blc3) } <
+        monitors.sumOfInt { contains($0, brc1) + contains($0, brc2) + important * contains($0, brc3) }
+        ? .bottomLeftCorner
+        : .bottomRightCorner
+}

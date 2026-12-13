@@ -5,6 +5,13 @@ include::util/header.adoc[]
 
 Commands documentation is also available as manpages.
 
+== assign-next-window
+----
+include::aerospace-assign-next-window.adoc[tags=synopsis]
+----
+include::aerospace-assign-next-window.adoc[tags=purpose]
+include::aerospace-assign-next-window.adoc[tags=body]
+
 == balance-sizes
 ----
 include::aerospace-balance-sizes.adoc[tags=synopsis]

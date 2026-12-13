@@ -16,6 +16,12 @@ final class TestApp: AbstractApp {
         self.name = rawAppBundleId
     }
 
+    init(pid: Int32, bundleId: String) {
+        self.pid = pid
+        self.rawAppBundleId = bundleId
+        self.name = bundleId
+    }
+
     var _windows: [Window] = []
     var windows: [Window] {
         get { _windows }

@@ -641,3 +641,16 @@ func aeroDebugLog(_ msg: @autoclosure () -> String) {
         FileManager.default.createFile(atPath: "/tmp/aerospace-debug.log", contents: data)
     }
 }
+
+extension MacApp {
+    func setAxFramePositionThenSize(_ windowId: OpaqueWindowId, _ topLeft: Point, _ size: CGSize) {
+        setFrameJobs.removeValue(forKey: windowId)?.cancel()
+        setFrameJobs[windowId] = withWindowAsync(windowId, .cancellable) { [axApp] window, job in
+            try disableAnimations(app: axApp.threadGuarded, job) {
+                window.set(Ax.topLeftCornerAttr, topLeft)
+                try job.checkCancellation()
+                window.set(Ax.sizeAttr, size)
+            }
+        }
+    }
+}

@@ -1,0 +1,50 @@
+= aerospace-assign-next-window(1)
+include::util/man-attributes.adoc[]
+:manname: aerospace-assign-next-window
+// tag::purpose[]
+:manpurpose: Assign the next new window of an app to a workspace
+// end::purpose[]
+
+// =========================================================== Synopsis
+== Synopsis
+[verse]
+// tag::synopsis[]
+aerospace assign-next-window [-h|--help] [--app-id <bundle-id>] [--pid <pid>] [--timeout <seconds>] [--fill] [--] <workspace>
+aerospace assign-next-window [-h|--help] [--app-id <bundle-id>] [--pid <pid>] --cancel [--] <workspace>
+
+// end::synopsis[]
+
+// =========================================================== Description
+== Description
+
+// tag::body[]
+{manpurpose}
+The window is put on the workspace before any layout and before `on-window-detected` callbacks run,
+so it never takes a place on the workspace you are looking at.
+The command doesn't focus the window and doesn't change the workspace any monitor shows.
+
+A record serves one window.
+When several records match a window, the earliest one is used.
+Records are dropped when their timeout passes, and are kept across `reload-config`.
+
+// =========================================================== Options
+include::./util/conditional-options-header.adoc[]
+
+-h, --help:: Print help
+--app-id <bundle-id>:: The app whose next window is assigned. Defaults to `*`, any app.
+--pid <pid>:: Only a window of this process matches.
+--timeout <seconds>:: Drop the record after this many seconds. Defaults to 5.
+--fill::
+When the workspace is not shown by any monitor, size the window like that workspace's monitor area less the outer gaps.
+The window is parked off screen before it grows, so it is never drawn bigger on screen.
+--cancel:: Drop the record made with the same `--app-id`, `--pid` and workspace.
+
+// =========================================================== Arguments
+include::./util/conditional-arguments-header.adoc[]
+
+<workspace>:: The workspace to assign the window to.
+
+// end::body[]
+
+// =========================================================== Footer
+include::util/man-footer.adoc[]

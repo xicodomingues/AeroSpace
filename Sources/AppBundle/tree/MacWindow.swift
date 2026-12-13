@@ -264,6 +264,7 @@ func runOnWindowDetected(ifConventional window: Window) async {
     switch window.windowParentCases {
         case .tilingContainer, .floatingWindowsContainer, .macosMinimizedWindowsContainer,
              .macosFullscreenWindowsContainer, .macosHiddenAppsWindowsContainer:
+            applyAssignedWorkspace(to: window)
             let layout = global_layoutForNextDetectedWindow
             global_layoutForNextDetectedWindow = nil
             defer {
