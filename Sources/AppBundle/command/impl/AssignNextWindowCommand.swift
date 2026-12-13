@@ -52,6 +52,7 @@ func applyAssignedWorkspace(to window: Window) {
         // Moving a minimized or fullscreen window would bind it back into the layout
         default: return
     }
+    if isStartup { return } // windows that already existed are not new
     dropExpiredAssignments()
     let appId = window.app.rawAppBundleId
     guard let index = global_assignedWindows.firstIndex(where: {
@@ -59,8 +60,14 @@ func applyAssignedWorkspace(to window: Window) {
     }) else { return }
     let record = global_assignedWindows.remove(at: index)
     let workspace = Workspace.get(byName: record.workspace)
-    _ = moveWindowToWorkspace(window, workspace, CmdIoImpl.emptyStdinIgnoringOut, focusFollowsWindow: false, failIfNoop: false)
-    if record.fill && !workspace.isVisible {
+    let isFloating = window.isFloating
+    if window.nodeWorkspace !== workspace {
+        // Unbound first: a bind that starts from the focused workspace would send window-moved before window-detected
+        window.unbindFromParent()
+        window.bind(to: isFloating ? workspace.floatingWindowsContainer : workspace.rootTilingContainer, adaptiveWeight: WEIGHT_AUTO, index: INDEX_BIND_LAST)
+    }
+    // A floating window keeps the size it is parked at, so only tiles are filled
+    if record.fill && !isFloating && !workspace.isVisible {
         parkFilled(window, workspace)
     }
 }

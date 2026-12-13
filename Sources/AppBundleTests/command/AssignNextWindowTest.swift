@@ -205,6 +205,32 @@ struct AssignNextWindowTest {
         assertEquals(tiles("8"), [])
     }
 
+    @Test func testNoWindowMovedEventAndOneDetectedEvent() async {
+        focusWorkspace()
+        await assign("--app-id com.apple.TextEdit 8")
+        var seen: [String] = []
+        broadcastObserverForTests = { event in
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            seen.append(String(decoding: (try? encoder.encode(event)) ?? Data(), as: UTF8.self))
+        }
+        defer { broadcastObserverForTests = nil }
+
+        _ = await detect(2, app: edit)
+
+        assertEquals(seen.count, 1)
+        #expect(seen.first?.contains("window-detected") == true, "\(seen)")
+    }
+
+    @Test func testNothingIsAppliedDuringStartup() async {
+        focusWorkspace()
+        await assign("--app-id com.apple.TextEdit 8")
+        _ = await $refreshSessionEvent.withValue(.startup) { await detect(2, app: edit) }
+
+        assertEquals(tiles("8"), [])
+        assertEquals(global_assignedWindows.count, 1)
+    }
+
     // MARK: lifetime
 
     @Test func testExpiredRecordAffectsNoWindow() async {
@@ -292,6 +318,15 @@ struct AssignNextWindowTest {
         assertEquals(window.setAxFrameCalls[0].size, nil)
         assertEquals(window.setAxFrameCalls[1].topLeft, nil)
         assertEquals(window.setAxFrameCalls[1].size, CGSize(width: area.width, height: area.height - 1))
+    }
+
+    @Test func testFill_floatingWindowIsMovedButNotResized() async {
+        focusWorkspace()
+        await assign("--app-id com.apple.TextEdit --fill 8")
+        let dialog = await detect(2, app: edit, floating: true)
+
+        assertEquals(Workspace.get(byName: "8").floatingWindows.map(\.windowId), [2])
+        assertEquals(dialog.setAxFrameCalls.count, 0)
     }
 
     @Test func testFill_notAskedLeavesTheSizeAlone() async {
