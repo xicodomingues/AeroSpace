@@ -62,6 +62,33 @@ struct AssignNextWindowTest {
         assertEquals(parsedArgs("--app-id * -- 8").appIdOrAny, "*")
     }
 
+    @Test func testParse_theDaemonsCommandWords() {
+        let one = parsedArgs("--app-id com.brave.Browser --pid 4242 --timeout 15 --fill 8")
+        assertEquals([one.appId, one.target.val.raw], ["com.brave.Browser", "8"])
+        assertEquals(one.pid, 4242)
+        assertEquals(one.timeoutSeconds, 15)
+        assertEquals(one.fill, true)
+        assertEquals(one.cancel, false)
+
+        let two = parsedArgs("--app-id com.apple.TextEdit --timeout 13 9")
+        assertEquals([two.appId, two.target.val.raw], ["com.apple.TextEdit", "9"])
+        assertEquals(two.pid, nil)
+        assertEquals(two.timeoutSeconds, 13)
+        assertEquals(two.fill, false)
+
+        let three = parsedArgs("--app-id com.brave.Browser --pid 4242 --cancel 8")
+        assertEquals([three.appId, three.target.val.raw], ["com.brave.Browser", "8"])
+        assertEquals(three.pid, 4242)
+        assertEquals(three.cancel, true)
+
+        let four = parsedArgs("--app-id com.apple.TextEdit --cancel 9")
+        assertEquals(four.pid, nil)
+        assertEquals(four.cancel, true)
+        assertEquals(four.target.val.raw, "9")
+
+        assertEquals(parsedArgs("b").target.val.raw, "b")
+    }
+
     @Test func testParse_refusesBadForms() {
         for bad in [
             "assign-next-window",
