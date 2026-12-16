@@ -56,8 +56,6 @@ struct FocusCauseTest {
         assertEquals(Workspace.get(byName: name).focusWorkspace(), true)
     }
 
-    // MARK: short forms
-
     @Test func testShortForms_ofSessionEvents() {
         assertEquals(RefreshSessionEvent.hotkeyBinding.causeEntry, "key")
         assertEquals(RefreshSessionEvent.globalObserverLeftMouseUp.causeEntry, "mouse")
@@ -115,8 +113,6 @@ struct FocusCauseTest {
         assertEquals(cleanClientName(" /$"), nil)
         assertEquals(cleanClientName(nil), nil)
     }
-
-    // MARK: the pending list
 
     @Test func testList_collapsesConsecutiveEqualEntries() {
         _ = listed("key"); _ = listed("key"); _ = listed("ax:AXMoved"); _ = listed("key")
@@ -228,8 +224,6 @@ struct FocusCauseTest {
         await awaitScheduledRefreshSession()
     }
 
-    // MARK: through the focus events
-
     @Test func testEvents_ofOneChangeCarryTheSameListAndTheNextStartsEmpty() async {
         await checkOnFocusChangedCallbacks_nonCancellable()
         _ = listed("key")
@@ -267,8 +261,6 @@ struct FocusCauseTest {
         assertEquals(seen.map(\.1), [["key"], ["key"]])
         assertEquals(peekFocusCause(), ["key"])
     }
-
-    // MARK: light sessions
 
     @Test func testLightSession_commandThatChangesFocusIsInTheList() async throws {
         await checkOnFocusChangedCallbacks_nonCancellable()

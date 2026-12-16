@@ -2,7 +2,6 @@ import Darwin
 import Foundation
 
 private let shellNames: Set<String> = ["bash", "zsh", "sh", "dash", "fish"]
-// Shell options that take the next word as their value
 private let shellOptionsWithValue: Set<String> = ["-o", "+o", "-O", "+O", "--rcfile", "--init-file"]
 private let fishOptionsWithValue: Set<String> = ["-C", "--init-command"]
 

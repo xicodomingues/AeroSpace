@@ -59,7 +59,6 @@ func peekFocusCause() -> [String] {
     return Array(result.suffix(maxSentCauses))
 }
 
-/// Hands the list to the focus events about to be sent and empties it
 @MainActor
 func takeFocusCause() -> [String] {
     let result = peekFocusCause()
@@ -123,7 +122,6 @@ func commandCause(_ args: any CmdArgs, client: String?) -> String {
     return "command:\(verb)@\(client)"
 }
 
-/// Keeps ASCII letters, digits, `.`, `_` and `-`, at most 40 of them. An empty result is no name
 func cleanClientName(_ raw: String?) -> String? {
     guard let raw else { return nil }
     let kept = raw.unicodeScalars.filter { $0.isASCII && ($0.properties.isAlphabetic || ("0" ... "9").contains($0) || ".-_".unicodeScalars.contains($0)) }
