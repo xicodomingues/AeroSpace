@@ -3,16 +3,26 @@ import Common
 
 @MainActor
 private var activeRefreshTask: Task<(), any Error>? = nil
+@MainActor
+private var activeRefreshCauseToken: CauseToken? = nil
+
+@MainActor
+private func cancelActiveRefreshTask() {
+    activeRefreshTask?.cancel()
+    if let activeRefreshCauseToken { cancelCause(activeRefreshCauseToken) }
+}
 
 @MainActor
 func scheduleCancellableCompleteRefreshSession(
     _ event: RefreshSessionEvent,
     cause: String? = nil,
+    isFollowUp: Bool = false,
     optimisticallyPreLayoutWorkspaces: Bool = false,
 ) {
-    let causeToken = CauseToken()
+    let causeToken = CauseToken(isFollowUp: isFollowUp)
     recordCause(cause ?? event.causeEntry, causeToken)
-    activeRefreshTask?.cancel()
+    cancelActiveRefreshTask()
+    activeRefreshCauseToken = causeToken
     let prev = activeRefreshTask
     activeRefreshTask = Task.startUnstructured { @MainActor in
         _ = await prev?.result
@@ -81,7 +91,7 @@ func runLightSession<T>(
 ) async throws -> T {
     let state = signposter.beginInterval(#function, "event: \(event) axTaskLocalAppThreadToken: \(axTaskLocalAppThreadToken?.idForDebug)")
     defer { signposter.endInterval(#function, state) }
-    activeRefreshTask?.cancel() // Give priority to runSession
+    cancelActiveRefreshTask() // Give priority to runSession
     let causeToken = CauseToken()
     let causeEntry = cause ?? event.causeEntry
     return try await $refreshSessionEvent.withValue(event) {
@@ -106,7 +116,7 @@ func runLightSession<T>(
         if focusBefore != focusAfter {
             focusAfter?.nativeFocus() // syncFocusToMacOs
         }
-        if !event.isFocusFollowsMouse { scheduleCancellableCompleteRefreshSession(event, cause: causeEntry) }
+        if !event.isFocusFollowsMouse { scheduleCancellableCompleteRefreshSession(event, cause: causeEntry, isFollowUp: true) }
         return result
     }
 }

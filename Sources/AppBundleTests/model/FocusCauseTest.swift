@@ -12,7 +12,7 @@ struct FocusCauseTest {
     init() {
         setUpWorkspacesForTests()
         focusCauseNow = { [clock] in clock.now }
-        // Heavy follow-up sessions need real apps, so they end at once and leave nothing behind
+        // Heavy follow-up sessions need real apps, so they end at once and leave nothing behind; setUpWorkspacesForTests enables it again
         TrayMenuModel.shared.isEnabled = false
     }
 
@@ -119,10 +119,26 @@ struct FocusCauseTest {
         assertEquals(takeFocusCause(), (5 ... 12).map { "ax:\($0)" })
     }
 
-    @Test func testList_dropsEntriesOlderThanOneSecondAndEmptiesAfterTaking() {
-        _ = listed("old", ageSeconds: 1)
-        _ = listed("recent", ageSeconds: 0.5)
+    @Test func testList_dropsCancelledEntriesOneSecondAfterTheCancelAndEmptiesAfterTaking() {
+        let old = listed("old")
+        cancelCause(old)
+        clock.now = clock.now.addingTimeInterval(0.5)
+        let recent = listed("recent")
+        cancelCause(recent)
+        clock.now = clock.now.addingTimeInterval(0.5)
         assertEquals(takeFocusCause(), ["recent"])
+        assertEquals(takeFocusCause(), [])
+    }
+
+    @Test func testList_keepsTheEntryOfASessionStillLiveHoweverOld() {
+        _ = listed("app-activated:slow", ageSeconds: 5)
+        assertEquals(takeFocusCause(), ["app-activated:slow"])
+    }
+
+    @Test func testList_aCancelledFollowUpLeavesNothing() {
+        let followUp = CauseToken(isFollowUp: true)
+        recordCause("key", followUp)
+        cancelCause(followUp)
         assertEquals(takeFocusCause(), [])
     }
 
@@ -231,6 +247,36 @@ struct FocusCauseTest {
         #expect(!seen.isEmpty)
         for (_, cause) in seen { assertEquals(cause, ["ax:AXFocusedWindowChanged"]) }
         assertEquals(peekFocusCause(), [])
+    }
+
+    @Test func testLightSession_followUpCancelledByADaemonCommandLeavesNoKey() async throws {
+        await checkOnFocusChangedCallbacks_nonCancellable()
+        _ = try await runLightSession(.hotkeyBinding, .forceRun) {} // leaves its follow-up waiting
+        let seen = try await focusEvents {
+            try await lightSession(.hotkeyBinding, cause: "command:close@status_bar_host") { focusEmptyWorkspace("b") }
+        }
+        #expect(!seen.isEmpty)
+        for (_, cause) in seen { assertEquals(cause, ["command:close@status_bar_host"]) }
+    }
+
+    @Test func testLightSession_followUpOfAChangeIsNotInTheNextChange() async throws {
+        await checkOnFocusChangedCallbacks_nonCancellable()
+        let first = try await focusEvents {
+            _ = try await runLightSession(.hotkeyBinding, .forceRun) { focusEmptyWorkspace("b") }
+        }
+        for (_, cause) in first { assertEquals(cause, ["key"]) }
+        let second = try await focusEvents {
+            try await lightSession(.globalObserverLeftMouseUp) { focusEmptyWorkspace("c") }
+        }
+        #expect(!second.isEmpty)
+        for (_, cause) in second { assertEquals(cause, ["mouse"]) }
+    }
+
+    @Test func testSession_cancelledActivationKeepsItsEntryForTheSessionThatReplacesIt() async {
+        scheduleCancellableCompleteRefreshSession(.globalObserver("x"), cause: "app-activated:com.example")
+        scheduleCancellableCompleteRefreshSession(.ax("AXFocusedWindowChanged"))
+        assertEquals(peekFocusCause(), ["app-activated:com.example", "ax:AXFocusedWindowChanged"])
+        await awaitScheduledRefreshSession()
     }
 
     @Test func testLightSession_withoutAFocusChangeLeavesNothing() async throws {

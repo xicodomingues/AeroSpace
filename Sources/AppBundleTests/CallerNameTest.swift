@@ -67,4 +67,15 @@ struct CallerNameTest {
         #expect(argv?.first?.isEmpty == false)
         #expect(argv?.count == CommandLine.arguments.count)
     }
+
+    @Test func testName_ofAShellGivenALongCommandOptionIsTheShell() {
+        assertEquals(callerName(parentProcName: "fish", argv: ["fish", "--command", "aerospace focus --window-id 12"]), "fish")
+        assertEquals(callerName(parentProcName: "fish", argv: ["fish", "--command=x/y"]), "fish")
+    }
+
+    @Test func testName_ofAShellReadingItsScriptFromStdinIsTheShell() {
+        assertEquals(callerName(parentProcName: "bash", argv: ["bash", "-s", "arg"]), "bash")
+        assertEquals(callerName(parentProcName: "sh", argv: ["sh", "-s"]), "sh")
+        assertEquals(callerName(parentProcName: "sh", argv: ["sh", "-es", "arg"]), "sh")
+    }
 }

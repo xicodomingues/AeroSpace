@@ -5,12 +5,18 @@ import Common
 
 /// Identity of one refresh session in the pending list
 @MainActor
-final class CauseToken {}
+final class CauseToken {
+    /// A heavy session scheduled by a light one: its cause is already listed by the light session
+    let isFollowUp: Bool
+    /// Set when the session is cancelled; the entry of a live session never expires
+    var cancelledAt: Date?
+
+    init(isFollowUp: Bool = false) { self.isFollowUp = isFollowUp }
+}
 
 struct PendingCause {
     let token: CauseToken
     let text: String
-    let addedAt: Date
 }
 
 @MainActor var pendingCauses: [PendingCause] = []
@@ -21,8 +27,19 @@ private let maxCauseAge: TimeInterval = 1
 @MainActor
 func recordCause(_ text: String?, _ token: CauseToken) {
     guard let text else { return }
-    pendingCauses.append(PendingCause(token: token, text: text, addedAt: focusCauseNow()))
+    pendingCauses.append(PendingCause(token: token, text: text))
     if pendingCauses.count > maxPendingCauses { pendingCauses.removeFirst(pendingCauses.count - maxPendingCauses) }
+}
+
+/// A cancelled follow-up leaves no entry; any other cancelled session keeps it for one second, so the
+/// session that replaces it can still report it
+@MainActor
+func cancelCause(_ token: CauseToken) {
+    if token.isFollowUp {
+        withdrawCause(token)
+    } else if token.cancelledAt == nil {
+        token.cancelledAt = focusCauseNow()
+    }
 }
 
 /// A session that ran to its end leaves no entry: one that sent a focus event had its entry emptied out
@@ -36,7 +53,7 @@ func withdrawCause(_ token: CauseToken) {
 func peekFocusCause() -> [String] {
     let now = focusCauseNow()
     var result: [String] = []
-    for entry in pendingCauses where now.timeIntervalSince(entry.addedAt) < maxCauseAge && entry.text != result.last {
+    for entry in pendingCauses where entry.token.cancelledAt.map({ now.timeIntervalSince($0) < maxCauseAge }) ?? true && entry.text != result.last {
         result.append(entry.text)
     }
     return Array(result.suffix(maxSentCauses))

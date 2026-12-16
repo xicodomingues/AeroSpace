@@ -12,10 +12,11 @@ public func callerName(parentProcName: String, argv: [String]?) -> String? {
     guard let argv else { return parentProcName }
     var words = argv.dropFirst().makeIterator()
     while let word = words.next() {
+        if word == "--command" { return parentProcName }
         if shellOptionsWithValue.contains(word) { _ = words.next(); continue }
         if word.hasPrefix("--") { continue }
         if word.hasPrefix("-") || word.hasPrefix("+") {
-            if word.hasPrefix("-"), word.dropFirst().contains("c") { return parentProcName }
+            if word.hasPrefix("-"), word.dropFirst().contains(where: { $0 == "c" || $0 == "s" }) { return parentProcName }
             continue
         }
         return scriptBaseName(word)
