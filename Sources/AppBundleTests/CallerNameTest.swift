@@ -45,6 +45,7 @@ struct CallerNameTest {
     @Test func testName_ofACommandStringIsTheShell() {
         assertEquals(callerName(parentProcName: "zsh", argv: parseProcArgs(recorded(zshCommand))), "zsh")
         assertEquals(callerName(parentProcName: "bash", argv: ["bash", "-ec", "aerospace focus left"]), "bash")
+        assertEquals(callerName(parentProcName: "sh", argv: ["sh", "-ce", "aerospace focus left"]), "sh")
     }
 
     @Test func testName_ofAnInteractiveShellIsTheShell() {
@@ -55,6 +56,11 @@ struct CallerNameTest {
 
     @Test func testName_ofAScriptRunByShWithOptions() {
         assertEquals(callerName(parentProcName: "sh", argv: ["sh", "-e", "-o", "pipefail", "run.sh", "arg"]), "run.sh")
+        assertEquals(callerName(parentProcName: "sh", argv: ["sh", "+x", "run.sh"]), "run.sh")
+        assertEquals(callerName(parentProcName: "bash", argv: ["bash", "--norc", "run.sh"]), "run.sh")
+        assertEquals(callerName(parentProcName: "bash", argv: ["bash", "--rcfile", "x.rc", "run.sh"]), "run.sh")
+        assertEquals(callerName(parentProcName: "bash", argv: ["bash", "-O", "extglob", "run.sh"]), "run.sh")
+        assertEquals(callerName(parentProcName: "dash", argv: ["dash", "-e", "run.sh"]), "run.sh")
     }
 
     @Test func testName_ofANonShellParentIsItsProcessName() {
@@ -71,6 +77,21 @@ struct CallerNameTest {
     @Test func testName_ofAShellGivenALongCommandOptionIsTheShell() {
         assertEquals(callerName(parentProcName: "fish", argv: ["fish", "--command", "aerospace focus --window-id 12"]), "fish")
         assertEquals(callerName(parentProcName: "fish", argv: ["fish", "--command=x/y"]), "fish")
+    }
+
+    @Test func testParse_aBufferCutInsideAWordIsRejected() {
+        let raw = recorded(fishScript)
+        assertEquals(parseProcArgs(Array(raw.prefix(raw.count - 3))), nil)
+    }
+
+    @Test func testName_ofFishGivenItsCommandAsOneWordIsFish() {
+        assertEquals(callerName(parentProcName: "fish", argv: ["fish", "--command=cmd", "extra"]), "fish")
+    }
+
+    @Test func testName_ofAScriptRunByBashOrZshWithNoclobberIsTheScript() {
+        assertEquals(callerName(parentProcName: "bash", argv: ["bash", "-C", "run.sh"]), "run.sh")
+        assertEquals(callerName(parentProcName: "zsh", argv: ["zsh", "-C", "run.sh"]), "run.sh")
+        assertEquals(callerName(parentProcName: "fish", argv: ["fish", "-C", "set x 1", "run.fish"]), "run.fish")
     }
 
     @Test func testName_ofAShellReadingItsScriptFromStdinIsTheShell() {
