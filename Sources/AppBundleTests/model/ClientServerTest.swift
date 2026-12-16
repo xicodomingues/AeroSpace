@@ -49,6 +49,40 @@ struct ClientServerTest {
         assertSucc(ClientRequest.decodeJson(data))
     }
 
+    @Test func testClientRequestClient_decoding() {
+        let data = """
+            { "args": ["foo"], "stdin": "", "windowId": null, "workspace": null, "client": "glance" }
+            """.data(using: .utf8)!
+        let expected = ClientRequest(args: ["foo"], stdin: "", windowId: nil, workspace: nil, client: "glance")
+        assertSucc(ClientRequest.decodeJson(data), expected)
+    }
+
+    @Test func testClientRequestClient_encoding() throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let req = ClientRequest(args: ["a"], stdin: "", windowId: nil, workspace: nil, client: "open")
+        assertEquals(
+            String(decoding: try encoder.encode(req), as: UTF8.self),
+            #"{"args":["a"],"client":"open","stdin":"","windowId":null,"workspace":null}"#,
+        )
+    }
+
+    // The request as the server decoded it before `client` existed: it names only its own keys
+    @Test func testClientRequestWithClient_decodesWithoutTheFieldDeclared() throws {
+        struct PreChangeRequest: Decodable {
+            let args: [String]
+            let stdin: String
+            let windowId: OpaqueWindowId??
+            let workspace: String??
+        }
+        let data = """
+            { "args": ["foo"], "stdin": "", "windowId": 1, "workspace": "w", "client": "zsh" }
+            """.data(using: .utf8)!
+        let decoded = try JSONDecoder().decode(PreChangeRequest.self, from: data)
+        assertEquals(decoded.args, ["foo"])
+        assertEquals(decoded.workspace, .some("w"))
+    }
+
     @Test func testClientRequestJsonCompatibility_encoding() {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
@@ -72,16 +106,16 @@ struct ClientServerTest {
         encoder.outputFormatting = [.sortedKeys]
         let testData: [(ServerEvent, String)] = [
             (.focusChanged(windowId: 123, workspace: "1"),
-             #"{"_event":"focus-changed","windowId":123,"workspace":"1"}"#),
+             #"{"_event":"focus-changed","cause":[],"windowId":123,"workspace":"1"}"#),
 
             (.focusedMonitorChanged(workspace: "2", monitorId_oneBased: 1),
-             #"{"_event":"focused-monitor-changed","monitorId":1,"workspace":"2"}"#),
+             #"{"_event":"focused-monitor-changed","cause":[],"monitorId":1,"workspace":"2"}"#),
 
             (.windowClosed(windowId: 456, workspace: "2"),
              #"{"_event":"window-closed","windowId":456,"workspace":"2"}"#),
 
             (.workspaceChanged(workspace: "2", prevWorkspace: "1"),
-             #"{"_event":"focused-workspace-changed","prevWorkspace":"1","workspace":"2"}"#),
+             #"{"_event":"focused-workspace-changed","cause":[],"prevWorkspace":"1","workspace":"2"}"#),
 
             (.modeChanged(mode: "resize"),
              #"{"_event":"mode-changed","mode":"resize"}"#),

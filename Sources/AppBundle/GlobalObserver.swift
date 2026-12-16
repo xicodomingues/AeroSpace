@@ -5,25 +5,31 @@ enum GlobalObserver {
     private static func onNotif(_ notification: Notification) {
         // Third line of defence against lock screen window. See: closedWindowsCache
         // Second and third lines of defence are technically needed only to avoid potential flickering
-        if (notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier == lockScreenAppBundleId {
+        let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+        if app?.bundleIdentifier == lockScreenAppBundleId {
             return
         }
         let notifName = notification.name.rawValue
+        let cause = workspaceNotificationCause(notifName, app: app?.causeName)
         Task.startUnstructured { @MainActor in
             if !TrayMenuModel.shared.isEnabled { return }
             if notifName == NSWorkspace.didActivateApplicationNotification.rawValue {
-                scheduleCancellableCompleteRefreshSession(.globalObserver(notifName), optimisticallyPreLayoutWorkspaces: true)
+                scheduleCancellableCompleteRefreshSession(.globalObserver(notifName), cause: cause, optimisticallyPreLayoutWorkspaces: true)
             } else {
-                scheduleCancellableCompleteRefreshSession(.globalObserver(notifName))
+                scheduleCancellableCompleteRefreshSession(.globalObserver(notifName), cause: cause)
             }
         }
     }
 
     private static func onHideApp(_ notification: Notification) {
         let notifName = notification.name.rawValue
+        let cause = workspaceNotificationCause(
+            notifName,
+            app: (notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.causeName,
+        )
         Task.startUnstructured { @MainActor in
             guard let token: RunSessionGuard = .isServerEnabled else { return }
-            try await runLightSession(.globalObserver(notifName), token) {
+            try await runLightSession(.globalObserver(notifName), token, cause: cause) {
                 if config.automaticallyUnhideMacosHiddenApps {
                     if let w = prevFocus?.windowOrNil,
                        w.macAppUnsafe.nsApp.isHidden,

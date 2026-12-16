@@ -31,17 +31,20 @@ public struct ClientRequest: Codable, Sendable, Withable, Equatable {
     // Double Optional to encode explicit null into JSON
     public var windowId: OpaqueWindowId??  // Please forward AEROSPACE_WINDOW_ID env variable here
     public var workspace: String?? // Please forward AEROSPACE_WORKSPACE env variable here
+    public var client: String? = nil // Names the caller in the cause of a focus event; the server cleans it
 
     public init(
         args: [String],
         stdin: String,
         windowId: OpaqueWindowId?,
         workspace: String?,
+        client: String? = nil,
     ) {
         self.args = args
         self.stdin = stdin
         self.windowId = .some(windowId)
         self.workspace = .some(workspace)
+        self.client = client
     }
 
     public static func decodeJson(_ data: Data) -> Result<ClientRequest, String> {
@@ -53,6 +56,7 @@ public struct ClientRequest: Codable, Sendable, Withable, Equatable {
         case stdin
         case windowId
         case workspace
+        case client
     }
 
     public init(from decoder: any Decoder) throws {
@@ -62,6 +66,7 @@ public struct ClientRequest: Codable, Sendable, Withable, Equatable {
             stdin: data.stdin,
             windowId: data.windowId.flattenOptional(),
             workspace: data.workspace.flattenOptional(),
+            client: data.client,
         )
         let container = try decoder.container(keyedBy: CodingKeys.self)
         if !container.contains(.windowId) { raw.windowId = nil }
@@ -75,4 +80,5 @@ private struct ClientRequestData: Codable, Sendable {
     var stdin: String
     var windowId: OpaqueWindowId??
     var workspace: String??
+    var client: String?
 }

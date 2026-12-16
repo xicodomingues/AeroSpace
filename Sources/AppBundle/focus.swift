@@ -141,37 +141,42 @@ extension Workspace {
     if onFocusChangedRecursionGuard { return }
     onFocusChangedRecursionGuard = true
     defer { onFocusChangedRecursionGuard = false }
+    // Taken before the first await: a session that interleaves there must not see or resend the list
+    let cause = hasFocusChanged || hasFocusedWorkspaceChanged || hasFocusedMonitorChanged ? takeFocusCause() : []
     if hasFocusChanged {
-        _ = await onFocusChanged(.defaultEnv, CmdIoImpl.emptyStdinIgnoringOut, focus)
+        _ = await onFocusChanged(.defaultEnv, CmdIoImpl.emptyStdinIgnoringOut, focus, cause: cause)
     }
     if let _prevFocusedWorkspaceName, hasFocusedWorkspaceChanged {
-        onWorkspaceChanged(_prevFocusedWorkspaceName, frozenFocus.workspaceName, focus)
+        onWorkspaceChanged(_prevFocusedWorkspaceName, frozenFocus.workspaceName, focus, cause: cause)
     }
     if hasFocusedMonitorChanged {
-        _ = await onFocusedMonitorChanged(.defaultEnv, CmdIoImpl.emptyStdinIgnoringOut, focus)
+        _ = await onFocusedMonitorChanged(.defaultEnv, CmdIoImpl.emptyStdinIgnoringOut, focus, cause: cause)
     }
 }
 
-@MainActor func onFocusedMonitorChanged(_ env: CmdEnv, _ io: CmdIo, _ focus: LiveFocus) async -> Int32ExitCode {
+@MainActor func onFocusedMonitorChanged(_ env: CmdEnv, _ io: CmdIo, _ focus: LiveFocus, cause: [String]? = nil) async -> Int32ExitCode {
     broadcastEvent(.focusedMonitorChanged(
         workspace: focus.workspace.name,
         monitorId_oneBased: focus.workspace.workspaceMonitorInfo.monitorId_oneBased ?? 0,
+        cause: cause ?? peekFocusCause(),
     ))
     return await config.onFocusedMonitorChanged.run(env.withFocus(focus), io)
 }
 
-@MainActor func onFocusChanged(_ env: CmdEnv, _ io: CmdIo, _ focus: LiveFocus) async -> Int32ExitCode {
+@MainActor func onFocusChanged(_ env: CmdEnv, _ io: CmdIo, _ focus: LiveFocus, cause: [String]? = nil) async -> Int32ExitCode {
     broadcastEvent(.focusChanged(
         windowId: focus.windowOrNil?.windowId,
         workspace: focus.workspace.name,
+        cause: cause ?? peekFocusCause(),
     ))
     return await config.onFocusChanged.run(env.withFocus(focus), io)
 }
 
-@MainActor private func onWorkspaceChanged(_ oldWorkspace: String, _ newWorkspace: String, _ focus: LiveFocus) {
+@MainActor private func onWorkspaceChanged(_ oldWorkspace: String, _ newWorkspace: String, _ focus: LiveFocus, cause: [String]) {
     broadcastEvent(.workspaceChanged(
         workspace: newWorkspace,
         prevWorkspace: oldWorkspace,
+        cause: cause,
     ))
     if let exec = config.execOnWorkspaceChange.first {
         let process = Process()

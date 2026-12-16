@@ -19,19 +19,21 @@ public struct ServerEvent: Codable, Sendable {
     private var mode: String?
     // periphery:ignore - false positive unused warning. The var properties are serialized to JSON
     private var binding: String?
+    // periphery:ignore - false positive unused warning. The var properties are serialized to JSON
+    private var cause: [String]?
 
     public var eventType: ServerEventType { _event }
 
-    public static func focusChanged(windowId: OpaqueWindowId?, workspace: String) -> ServerEvent {
-        ServerEvent(_event: .focusChanged, windowId: windowId, workspace: workspace)
+    public static func focusChanged(windowId: OpaqueWindowId?, workspace: String, cause: [String] = []) -> ServerEvent {
+        ServerEvent(_event: .focusChanged, windowId: windowId, workspace: workspace, cause: cause)
     }
 
-    public static func focusedMonitorChanged(workspace: String, monitorId_oneBased: Int) -> ServerEvent {
-        ServerEvent(_event: .focusedMonitorChanged, workspace: workspace, monitorId: monitorId_oneBased)
+    public static func focusedMonitorChanged(workspace: String, monitorId_oneBased: Int, cause: [String] = []) -> ServerEvent {
+        ServerEvent(_event: .focusedMonitorChanged, workspace: workspace, monitorId: monitorId_oneBased, cause: cause)
     }
 
-    public static func workspaceChanged(workspace: String, prevWorkspace: String) -> ServerEvent {
-        ServerEvent(_event: .workspaceChanged, workspace: workspace, prevWorkspace: prevWorkspace)
+    public static func workspaceChanged(workspace: String, prevWorkspace: String, cause: [String] = []) -> ServerEvent {
+        ServerEvent(_event: .workspaceChanged, workspace: workspace, prevWorkspace: prevWorkspace, cause: cause)
     }
 
     public static func windowMoved(windowId: OpaqueWindowId, workspace: String, prevWorkspace: String) -> ServerEvent {

@@ -7,8 +7,11 @@ private var activeRefreshTask: Task<(), any Error>? = nil
 @MainActor
 func scheduleCancellableCompleteRefreshSession(
     _ event: RefreshSessionEvent,
+    cause: String? = nil,
     optimisticallyPreLayoutWorkspaces: Bool = false,
 ) {
+    let causeToken = CauseToken()
+    recordCause(cause ?? event.causeEntry, causeToken)
     activeRefreshTask?.cancel()
     let prev = activeRefreshTask
     activeRefreshTask = Task.startUnstructured { @MainActor in
@@ -18,8 +21,14 @@ func scheduleCancellableCompleteRefreshSession(
             event,
             assumeCancellable: true,
             optimisticallyPreLayoutWorkspaces: optimisticallyPreLayoutWorkspaces,
+            causeToken: causeToken,
         )
     }
+}
+
+@MainActor
+func awaitScheduledRefreshSession() async {
+    _ = await activeRefreshTask?.result
 }
 
 @MainActor
@@ -28,10 +37,14 @@ func runHeavyCompleteRefreshSession(
     assumeCancellable: Bool,
     layoutWorkspaces shouldLayoutWorkspaces: Bool = true,
     optimisticallyPreLayoutWorkspaces: Bool = false,
+    causeToken: CauseToken? = nil,
 ) async {
     let state = signposter.beginInterval(#function, "event: \(event) axTaskLocalAppThreadToken: \(axTaskLocalAppThreadToken?.idForDebug)")
     defer { signposter.endInterval(#function, state) }
-    if !TrayMenuModel.shared.isEnabled { return }
+    if !TrayMenuModel.shared.isEnabled {
+        if let causeToken { withdrawCause(causeToken) }
+        return
+    }
     let res = await Result {
         try await $refreshSessionEvent.withValue(event) {
             let nativeFocused = try await getNativeFocusedWindow(.cancellable)
@@ -51,7 +64,9 @@ func runHeavyCompleteRefreshSession(
         }
     }
     switch res {
-        case .success(()): PersistedLayout.saveIfChanged()
+        case .success(()):
+            if let causeToken { withdrawCause(causeToken) }
+            PersistedLayout.saveIfChanged()
         case .failure(let err as CancellationError): check(assumeCancellable, "Non cancellable refresh session was canceled: \(err) (\(type(of: err)))")
         case .failure(let err): die("Illegal error: \(err)")
     }
@@ -61,18 +76,25 @@ func runHeavyCompleteRefreshSession(
 func runLightSession<T>(
     _ event: RefreshSessionEvent,
     _: RunSessionGuard,
+    cause: String? = nil,
     body: @MainActor () async throws -> T,
 ) async throws -> T {
     let state = signposter.beginInterval(#function, "event: \(event) axTaskLocalAppThreadToken: \(axTaskLocalAppThreadToken?.idForDebug)")
     defer { signposter.endInterval(#function, state) }
     activeRefreshTask?.cancel() // Give priority to runSession
+    let causeToken = CauseToken()
+    let causeEntry = cause ?? event.causeEntry
     return try await $refreshSessionEvent.withValue(event) {
+        defer { withdrawCause(causeToken) }
         let nativeFocused = try await getNativeFocusedWindow(.cancellable)
         if let nativeFocused { try await debugWindowsIfRecording(nativeFocused, .cancellable) }
         updateFocusCache(nativeFocused)
         let focusBefore = globalFocus.windowOrNil
 
+        // A click's focus change is sent by the first check, so its entry must already be listed
+        if event.isLeftMouseUp { recordCause(causeEntry, causeToken) }
         await refreshModel_nonCancellable()
+        if !event.isLeftMouseUp { recordCause(causeEntry, causeToken) }
         let result = try await body()
         await refreshModel_nonCancellable()
 
@@ -84,7 +106,7 @@ func runLightSession<T>(
         if focusBefore != focusAfter {
             focusAfter?.nativeFocus() // syncFocusToMacOs
         }
-        if !event.isFocusFollowsMouse { scheduleCancellableCompleteRefreshSession(event) }
+        if !event.isFocusFollowsMouse { scheduleCancellableCompleteRefreshSession(event, cause: causeEntry) }
         return result
     }
 }
