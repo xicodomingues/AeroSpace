@@ -3,46 +3,58 @@ import Foundation
 import Testing
 
 struct CallerNameTest {
-    /// The layout `sysctl(KERN_PROCARGS2)` returns: argc, the executable path, NUL padding, the words, then the environment
-    private func buffer(exec: String, argv: [String], padding: Int = 3) -> [UInt8] {
-        var bytes = (0 ..< 4).map { UInt8((argv.count >> (8 * $0)) & 0xff) }
-        bytes += Array(exec.utf8) + [UInt8](repeating: 0, count: padding)
-        for word in argv { bytes += Array(word.utf8) + [0] }
-        bytes += Array("PATH=/usr/bin".utf8) + [0]
-        return bytes
+    /// Raw `sysctl(KERN_PROCARGS2)` bytes of a shell, recorded on macOS by a helper that the shell started and that read its
+    /// parent's buffer. Cut right after the last argument, as the environment is not needed.
+    private func recorded(_ hex: String) -> [UInt8] {
+        stride(from: 0, to: hex.count, by: 2).map {
+            let start = hex.index(hex.startIndex, offsetBy: $0)
+            return UInt8(hex[start ..< hex.index(start, offsetBy: 2)], radix: 16)!
+        }
     }
 
-    @Test func testParse_bashScript() {
-        let raw = buffer(exec: "/opt/homebrew/bin/bash", argv: ["/opt/homebrew/bin/bash", "./glance"])
-        assertEquals(parseProcArgs(raw), ["/opt/homebrew/bin/bash", "./glance"])
+    // `./glance`, a script starting with `#!/opt/homebrew/bin/bash`
+    private let bashScript = "020000002f6f70742f686f6d65627265772f62696e2f6261736800002f6f70742f686f6d65627265772f62696e2f62617368002e2f676c616e636500"
+    // `zsh -c '<helper> <file>; true'`
+    private let zshCommand = "030000002f62696e2f7a736800000000000000007a7368002d63002f746d702f636c617564652d7370696b652f66782f64756d70202f746d702f636c617564652d7370696b652f66782f622e62696e3b207472756500"
+    // `fish focus.fish`
+    private let fishScript = "020000002f6f70742f686f6d65627265772f62696e2f6669736800006669736800666f6375732e6669736800"
+    // `zsh -f -i` on a pty
+    private let zshInteractive = "030000002f62696e2f7a736800000000000000007a7368002d66002d6900"
+
+    @Test func testParse_recordedBuffers() {
+        assertEquals(parseProcArgs(recorded(bashScript)), ["/opt/homebrew/bin/bash", "./glance"])
+        assertEquals(parseProcArgs(recorded(zshCommand))?.prefix(2).map { $0 }, ["zsh", "-c"])
+        assertEquals(parseProcArgs(recorded(fishScript)), ["fish", "focus.fish"])
+        assertEquals(parseProcArgs(recorded(zshInteractive)), ["zsh", "-f", "-i"])
     }
 
     @Test func testParse_truncatedBufferIsRejected() {
-        var raw = buffer(exec: "/bin/zsh", argv: ["zsh", "-c", "aerospace workspace 3"])
-        raw.removeLast(raw.count - 12)
-        assertEquals(parseProcArgs(raw), nil)
+        let raw = recorded(zshCommand)
+        assertEquals(parseProcArgs(Array(raw.prefix(raw.count - 70))), nil)
         assertEquals(parseProcArgs([1, 0]), nil)
     }
 
     @Test func testName_ofAScriptRunByBash() {
-        let argv = parseProcArgs(buffer(exec: "/opt/homebrew/bin/bash", argv: ["/opt/homebrew/bin/bash", "./scripts/glance"]))
-        assertEquals(callerName(parentProcName: "bash", argv: argv), "glance")
+        assertEquals(callerName(parentProcName: "bash", argv: parseProcArgs(recorded(bashScript))), "glance")
     }
 
-    @Test func testName_ofAScriptRunByFishAndShWithOptions() {
-        assertEquals(callerName(parentProcName: "fish", argv: ["fish", "/Users/x/bin/focus.fish"]), "focus.fish")
-        assertEquals(callerName(parentProcName: "sh", argv: ["sh", "-e", "-o", "pipefail", "run.sh", "arg"]), "run.sh")
+    @Test func testName_ofAScriptRunByFish() {
+        assertEquals(callerName(parentProcName: "fish", argv: parseProcArgs(recorded(fishScript))), "focus.fish")
     }
 
     @Test func testName_ofACommandStringIsTheShell() {
-        assertEquals(callerName(parentProcName: "zsh", argv: ["zsh", "-c", "aerospace workspace 3"]), "zsh")
+        assertEquals(callerName(parentProcName: "zsh", argv: parseProcArgs(recorded(zshCommand))), "zsh")
         assertEquals(callerName(parentProcName: "bash", argv: ["bash", "-ec", "aerospace focus left"]), "bash")
     }
 
     @Test func testName_ofAnInteractiveShellIsTheShell() {
+        assertEquals(callerName(parentProcName: "zsh", argv: parseProcArgs(recorded(zshInteractive))), "zsh")
         assertEquals(callerName(parentProcName: "zsh", argv: ["-zsh"]), "zsh")
-        assertEquals(callerName(parentProcName: "fish", argv: ["fish"]), "fish")
         assertEquals(callerName(parentProcName: "bash", argv: nil), "bash")
+    }
+
+    @Test func testName_ofAScriptRunByShWithOptions() {
+        assertEquals(callerName(parentProcName: "sh", argv: ["sh", "-e", "-o", "pipefail", "run.sh", "arg"]), "run.sh")
     }
 
     @Test func testName_ofANonShellParentIsItsProcessName() {
