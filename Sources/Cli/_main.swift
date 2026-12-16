@@ -108,14 +108,15 @@ struct Main {
 
         let windowId = ProcessInfo.processInfo.environment[AEROSPACE_WINDOW_ID].flatMap(UInt64.init).map(OpaqueWindowId.init)
         let workspace = ProcessInfo.processInfo.environment[AEROSPACE_WORKSPACE]
+        let client = parentCallerName()
 
         // Handle subscribe command specially
         if parsedArgs is SubscribeCmdArgs {
-            await runSubscribe(connection, args, windowId: windowId, workspace: workspace, failExitCode: parsedArgs.failExitCode)
+            await runSubscribe(connection, args, windowId: windowId, workspace: workspace, client: client, failExitCode: parsedArgs.failExitCode)
             exit(EXIT_CODE_ZERO) // Should not reach here
         }
 
-        let ans = await run(connection, args, stdin: stdin, windowId: windowId, workspace: workspace, failExitCode: failExitCode)
+        let ans = await run(connection, args, stdin: stdin, windowId: windowId, workspace: workspace, client: client, failExitCode: failExitCode)
 
         if !ans.stdout.isEmpty { print(ans.stdout) }
         if !ans.stderr.isEmpty { eprint(ans.stderr) }
@@ -135,8 +136,8 @@ struct Main {
     }
 }
 
-func runSubscribe(_ connection: NWConnection, _ args: StrArrSlice, windowId: OpaqueWindowId?, workspace: String?, failExitCode: Int32) async {
-    if let e = await connection.writeAtomic(ClientRequest(args: args.toArray(), stdin: "", windowId: windowId, workspace: workspace)).error {
+func runSubscribe(_ connection: NWConnection, _ args: StrArrSlice, windowId: OpaqueWindowId?, workspace: String?, client: String?, failExitCode: Int32) async {
+    if let e = await connection.writeAtomic(ClientRequest(args: args.toArray(), stdin: "", windowId: windowId, workspace: workspace, client: client)).error {
         exit(failExitCode, err: "Failed to write to server socket: \(e)")
     }
 
@@ -155,8 +156,8 @@ func runSubscribe(_ connection: NWConnection, _ args: StrArrSlice, windowId: Opa
     }
 }
 
-func run(_ connection: NWConnection, _ args: StrArrSlice, stdin: String, windowId: OpaqueWindowId?, workspace: String?, failExitCode: Int32) async -> ServerAnswer {
-    if let e = await connection.writeAtomic(ClientRequest(args: args.toArray(), stdin: stdin, windowId: windowId, workspace: workspace)).error {
+func run(_ connection: NWConnection, _ args: StrArrSlice, stdin: String, windowId: OpaqueWindowId?, workspace: String?, client: String? = nil, failExitCode: Int32) async -> ServerAnswer {
+    if let e = await connection.writeAtomic(ClientRequest(args: args.toArray(), stdin: stdin, windowId: windowId, workspace: workspace, client: client)).error {
         exit(failExitCode, err: "Failed to write to server socket: \(e)")
     }
 
