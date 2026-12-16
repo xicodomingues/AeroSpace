@@ -7,22 +7,16 @@ import Common
 @MainActor
 final class CauseToken {}
 
-private struct PendingCause {
+struct PendingCause {
     let token: CauseToken
     let text: String
     let addedAt: Date
 }
 
-@MainActor private var pendingCauses: [PendingCause] = []
+@MainActor var pendingCauses: [PendingCause] = []
 private let maxPendingCauses = 64
 private let maxSentCauses = 8
 private let maxCauseAge: TimeInterval = 1
-
-@MainActor
-func resetFocusCauses() {
-    pendingCauses = []
-    focusCauseNow = { Date() }
-}
 
 @MainActor
 func recordCause(_ text: String?, _ token: CauseToken) {
@@ -37,9 +31,6 @@ func recordCause(_ text: String?, _ token: CauseToken) {
 func withdrawCause(_ token: CauseToken) {
     pendingCauses.removeAll { $0.token === token }
 }
-
-@MainActor
-func pendingCauseCount() -> Int { pendingCauses.count }
 
 @MainActor
 func peekFocusCause() -> [String] {

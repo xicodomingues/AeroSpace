@@ -61,4 +61,10 @@ struct CallerNameTest {
         assertEquals(callerName(parentProcName: "status_bar_host", argv: nil), "status_bar_host")
         assertEquals(callerName(parentProcName: "", argv: nil), nil)
     }
+
+    @Test func testReadProcArgs_readsTheTestProcessOwnArguments() {
+        let argv = readProcArgs(pid: getpid())
+        #expect(argv?.first?.isEmpty == false)
+        #expect(argv?.count == CommandLine.arguments.count)
+    }
 }

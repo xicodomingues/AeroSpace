@@ -72,7 +72,8 @@ func setUpWorkspacesForTests() {
     global_layoutForNextDetectedWindow = nil
     global_assignedWindows = []
     assignNextWindowNow = { Date() }
-    resetFocusCauses()
+    pendingCauses = []
+    focusCauseNow = { Date() }
 }
 
 extension ParsedCmd {

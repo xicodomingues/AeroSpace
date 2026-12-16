@@ -139,7 +139,7 @@ struct FocusCauseTest {
 
     @Test func testList_holdsAtMostSixtyFourEntriesWhileNoChangeSendsThem() {
         for i in 1 ... 100 { _ = listed("ax:\(i)") }
-        assertEquals(pendingCauseCount(), 64)
+        assertEquals(pendingCauses.count, 64)
     }
 
     @Test func testSession_thatEndedWithoutSendingLeavesNothing() {

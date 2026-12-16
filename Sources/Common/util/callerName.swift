@@ -42,13 +42,16 @@ public func parseProcArgs(_ buffer: [UInt8]) -> [String]? {
     return words.count == argc ? words : nil
 }
 
+private let procArgsBufferSize = 64 * 1024
+
 public func readProcArgs(pid: pid_t) -> [String]? {
     var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
-    var size = 0
-    guard unsafe sysctl(&mib, 3, nil, &size, nil, 0) == 0, size > 0 else { return nil }
-    var buffer = [UInt8](repeating: 0, count: size)
-    guard unsafe sysctl(&mib, 3, &buffer, &size, nil, 0) == 0 else { return nil }
-    return parseProcArgs(Array(buffer.prefix(size)))
+    // One call into a fixed buffer: the kernel truncates the data to it, and the arguments come before the environment
+    var buffer = [UInt8](repeating: 0, count: procArgsBufferSize)
+    var size = buffer.count
+    guard unsafe sysctl(&mib, 3, &buffer, &size, nil, 0) == 0, size > 0 else { return nil }
+    buffer.removeSubrange(size...)
+    return parseProcArgs(buffer)
 }
 
 public func parentCallerName() -> String? {
