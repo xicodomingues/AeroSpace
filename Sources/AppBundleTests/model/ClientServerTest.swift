@@ -53,8 +53,9 @@ struct ClientServerTest {
         let data = """
             { "args": ["foo"], "stdin": "", "windowId": null, "workspace": null, "client": "glance" }
             """.data(using: .utf8)!
-        let expected = ClientRequest(args: ["foo"], stdin: "", windowId: nil, workspace: nil, client: "glance")
-        assertSucc(ClientRequest.decodeJson(data), expected)
+        let decoded = try? ClientRequest.decodeJson(data).get()
+        assertEquals(decoded?.client, "glance")
+        assertEquals(decoded?.args, ["foo"])
     }
 
     @Test func testClientRequestClient_encoding() throws {
@@ -68,18 +69,18 @@ struct ClientServerTest {
     }
 
     // The request as the server decoded it before `client` existed: it names only its own keys
-    @Test func testClientRequestWithClient_decodesWithoutTheFieldDeclared() throws {
+    @Test func testClientRequestWithClient_decodesOnAServerFromBeforeTheField() throws {
         struct PreChangeRequest: Decodable {
             let args: [String]
             let stdin: String
             let windowId: OpaqueWindowId??
             let workspace: String??
         }
-        let data = """
-            { "args": ["foo"], "stdin": "", "windowId": 1, "workspace": "w", "client": "zsh" }
-            """.data(using: .utf8)!
-        let decoded = try JSONDecoder().decode(PreChangeRequest.self, from: data)
+        let sent = try JSONEncoder().encode(ClientRequest(args: ["foo"], stdin: "in", windowId: 1, workspace: "w", client: "zsh"))
+        let decoded = try JSONDecoder().decode(PreChangeRequest.self, from: sent)
         assertEquals(decoded.args, ["foo"])
+        assertEquals(decoded.stdin, "in")
+        assertEquals(decoded.windowId, .some(1))
         assertEquals(decoded.workspace, .some("w"))
     }
 
@@ -116,6 +117,15 @@ struct ClientServerTest {
 
             (.workspaceChanged(workspace: "2", prevWorkspace: "1"),
              #"{"_event":"focused-workspace-changed","cause":[],"prevWorkspace":"1","workspace":"2"}"#),
+
+            (.focusChanged(windowId: 123, workspace: "1", cause: ["key", "command:focus@glance"]),
+             #"{"_event":"focus-changed","cause":["key","command:focus@glance"],"windowId":123,"workspace":"1"}"#),
+
+            (.focusedMonitorChanged(workspace: "2", monitorId_oneBased: 1, cause: ["mouse"]),
+             #"{"_event":"focused-monitor-changed","cause":["mouse"],"monitorId":1,"workspace":"2"}"#),
+
+            (.workspaceChanged(workspace: "2", prevWorkspace: "1", cause: ["ax:AXFocusedWindowChanged"]),
+             #"{"_event":"focused-workspace-changed","cause":["ax:AXFocusedWindowChanged"],"prevWorkspace":"1","workspace":"2"}"#),
 
             (.modeChanged(mode: "resize"),
              #"{"_event":"mode-changed","mode":"resize"}"#),

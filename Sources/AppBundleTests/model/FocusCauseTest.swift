@@ -67,6 +67,8 @@ struct FocusCauseTest {
         assertEquals(RefreshSessionEvent.focusFollowsMouse.causeEntry, "focus-follows-mouse")
         assertEquals(RefreshSessionEvent.resetManipulatedWithMouse.causeEntry, "mouse-reset")
         assertEquals(RefreshSessionEvent.startup.causeEntry, nil)
+        assertEquals(RefreshSessionEvent.socketServer(parseCmdArgs(["workspace", "3"].slice).cmdOrNil!).causeEntry, "command:workspace")
+        assertEquals(RefreshSessionEvent.globalObserver(NSWorkspace.didHideApplicationNotification.rawValue).causeEntry, "app-hidden")
     }
 
     @Test func testShortForms_ofWorkspaceNotifications() {
@@ -89,6 +91,8 @@ struct FocusCauseTest {
         assertEquals(cause("focus --window-id 12"), "command:focus")
         assertEquals(cause("workspace 3", client: "zsh"), "command:workspace@zsh")
         assertEquals(cause("close --window-id 23563", client: "status_bar_host"), "command:close@status_bar_host")
+        assertEquals(cause("workspace 3", client: "my app/x"), "command:workspace@myappx")
+        assertEquals(cause("workspace 3", client: " /$"), "command:workspace")
     }
 
     @Test func testShortForms_ofAnEval() {
@@ -101,8 +105,13 @@ struct FocusCauseTest {
 
     @Test func testClientName_isCleanedAndCapped() {
         assertEquals(cleanClientName("glance"), "glance")
+        assertEquals(cleanClientName("hands-off2"), "hands-off2")
         assertEquals(cleanClientName("a b/c\u{e9}$d.e_f-g"), "abcd.e_f-g")
         assertEquals(cleanClientName(String(repeating: "x", count: 100))?.count, 40)
+        assertEquals(
+            cleanClientName(String(repeating: " ", count: 10) + String(repeating: "x", count: 39) + "yz"),
+            String(repeating: "x", count: 39) + "y",
+        )
         assertEquals(cleanClientName(" /$"), nil)
         assertEquals(cleanClientName(nil), nil)
     }
@@ -114,8 +123,17 @@ struct FocusCauseTest {
         assertEquals(takeFocusCause(), ["key", "ax:AXMoved", "key"])
     }
 
-    @Test func testList_keepsTheEightNewest() {
-        for i in 1 ... 12 { _ = listed("ax:\(i)") }
+    @Test func testList_collapsesEqualEntriesThatOnlyAnExpiredEntrySeparates() {
+        _ = listed("key")
+        let cancelled = listed("ax:AXMoved")
+        cancelCause(cancelled)
+        clock.now = clock.now.addingTimeInterval(1)
+        _ = listed("key")
+        assertEquals(takeFocusCause(), ["key"])
+    }
+
+    @Test func testList_keepsTheEightNewestAfterCollapsing() {
+        for i in 1 ... 12 { _ = listed("ax:\(i)"); _ = listed("ax:\(i)") }
         assertEquals(takeFocusCause(), (5 ... 12).map { "ax:\($0)" })
     }
 
@@ -127,6 +145,15 @@ struct FocusCauseTest {
         cancelCause(recent)
         clock.now = clock.now.addingTimeInterval(0.5)
         assertEquals(takeFocusCause(), ["recent"])
+        assertEquals(takeFocusCause(), [])
+    }
+
+    @Test func testList_aSecondCancelDoesNotRestartTheSecond() {
+        let token = listed("app-activated:com.example")
+        cancelCause(token)
+        clock.now = clock.now.addingTimeInterval(0.6)
+        cancelCause(token)
+        clock.now = clock.now.addingTimeInterval(0.6)
         assertEquals(takeFocusCause(), [])
     }
 
@@ -155,7 +182,7 @@ struct FocusCauseTest {
 
     @Test func testList_holdsAtMostSixtyFourEntriesWhileNoChangeSendsThem() {
         for i in 1 ... 100 { _ = listed("ax:\(i)") }
-        assertEquals(pendingCauses.count, 64)
+        assertEquals(pendingCauses.map(\.text), (37 ... 100).map { "ax:\($0)" })
     }
 
     @Test func testSession_thatEndedWithoutSendingLeavesNothing() {
@@ -179,13 +206,26 @@ struct FocusCauseTest {
         assertEquals(takeFocusCause(), ["ax:AXMoved", "key"])
     }
 
-    @Test func testSession_followUpOfASessionThatSentIsCountedOnce() {
-        let command = listed("command:focus")
-        assertEquals(takeFocusCause(), ["command:focus"])
-        withdrawCause(command)
-        let followUp = listed("command:focus")
-        withdrawCause(followUp) // a completed heavy session that sent nothing
-        assertEquals(takeFocusCause(), [])
+    @Test func testSession_followUpOfASessionThatSentIsCountedOnce() async throws {
+        await checkOnFocusChangedCallbacks_nonCancellable()
+        let first = try await focusEvents {
+            try await lightSession(.hotkeyBinding, cause: "command:focus") { focusEmptyWorkspace("b") }
+        }
+        #expect(!first.isEmpty)
+        for (_, cause) in first { assertEquals(cause, ["command:focus"]) }
+        let second = await focusEvents {
+            focusEmptyWorkspace("c")
+            await checkOnFocusChangedCallbacks_nonCancellable()
+        }
+        #expect(!second.isEmpty)
+        for (_, cause) in second { assertEquals(cause, []) }
+    }
+
+    @Test func testSession_followUpIsListedUnderTheCauseOfTheSessionThatScheduledIt() async throws {
+        await checkOnFocusChangedCallbacks_nonCancellable()
+        _ = try await runLightSession(.hotkeyBinding, .forceRun, cause: "command:focus@glance") {}
+        assertEquals(peekFocusCause(), ["command:focus@glance"])
+        await awaitScheduledRefreshSession()
     }
 
     // MARK: through the focus events
@@ -221,8 +261,10 @@ struct FocusCauseTest {
         _ = listed("key")
         let seen = await focusEvents {
             _ = await parseCommand("run-callback on-focus-changed").cmdOrDie.run(.defaultEnv, .emptyStdin)
+            _ = await parseCommand("run-callback on-focused-monitor-changed").cmdOrDie.run(.defaultEnv, .emptyStdin)
         }
-        assertEquals(seen.map(\.1), [["key"]])
+        assertEquals(seen.map(\.0), ["focus-changed", "focused-monitor-changed"])
+        assertEquals(seen.map(\.1), [["key"], ["key"]])
         assertEquals(peekFocusCause(), ["key"])
     }
 
@@ -276,6 +318,8 @@ struct FocusCauseTest {
         scheduleCancellableCompleteRefreshSession(.globalObserver("x"), cause: "app-activated:com.example")
         scheduleCancellableCompleteRefreshSession(.ax("AXFocusedWindowChanged"))
         assertEquals(peekFocusCause(), ["app-activated:com.example", "ax:AXFocusedWindowChanged"])
+        clock.now = clock.now.addingTimeInterval(1)
+        assertEquals(peekFocusCause(), ["ax:AXFocusedWindowChanged"])
         await awaitScheduledRefreshSession()
     }
 
