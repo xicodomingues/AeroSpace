@@ -155,6 +155,14 @@ struct FocusCauseTest {
         assertEquals(takeFocusCause(), ["key"])
     }
 
+    @Test func testSession_withdrawsOnlyItsOwnEntryWhenAnotherHoldsTheSameText() {
+        let first = listed("ax:AXMoved")
+        _ = listed("ax:AXMoved")
+        _ = listed("key")
+        withdrawCause(first)
+        assertEquals(takeFocusCause(), ["ax:AXMoved", "key"])
+    }
+
     @Test func testSession_followUpOfASessionThatSentIsCountedOnce() {
         let command = listed("command:focus")
         assertEquals(takeFocusCause(), ["command:focus"])
