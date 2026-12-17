@@ -394,7 +394,10 @@ struct AssignNextWindowTest {
     }
 
     @Test func testFocusTaken_tenSecondsAfterDetectionIsLetThrough() async {
-        let window = await assignedWindowOnHiddenWorkspace()
+        focusWorkspace()
+        await assign("--app-id com.apple.TextEdit --keep-focus 8")
+        clock.now += 3
+        let window = await detect(2, app: edit)
         clock.now += 9.9
         assertEquals(refusesAssignedFocus(window), true)
 
@@ -423,6 +426,8 @@ struct AssignNextWindowTest {
         let window = await detect(2, app: edit)
 
         assertEquals(refusesAssignedFocus(window), false)
+        assertEquals(Workspace.get(byName: "9").focusWorkspace(), true)
+        assertEquals(refusesAssignedFocus(window), false)
     }
 
     @Test func testFocusTaken_byAWindowWhoseRecordHadNoKeepFocusIsLetThrough() async {
@@ -437,13 +442,24 @@ struct AssignNextWindowTest {
         assertEquals(Workspace.get(byName: "home").focusWorkspace(), true)
         await assign("--app-id com.apple.TextEdit --keep-focus 8")
         let window = await detect(2, app: edit)
-        edit.focusedWindow = window
 
         assertEquals(refusesAssignedFocus(window), true)
 
         assertEquals(globalFocus.workspace.name, "home")
         assertEquals(Workspace.get(byName: "8").isVisible, false)
-        assertEquals(edit.focusedWindow?.windowId, 2)
+        assertEquals(TestApp.shared.focusedWindow?.windowId, nil)
+    }
+
+    @Test func testFocusTaken_reportedByTheFocusCacheMovesNoFocus() async {
+        let window = await assignedWindowOnHiddenWorkspace()
+        updateFocusCache(nil)
+
+        updateFocusCache(window)
+
+        assertEquals(globalFocus.windowOrNil?.windowId, 1)
+        assertEquals(Workspace.get(byName: "8").isVisible, false)
+        assertEquals(TestApp.shared.focusedWindow?.windowId, 1)
+        assertEquals(global_assignedFocusGuards[window.windowId]?.refusalsLeft, 9)
     }
 
     @Test func testFocusTaken_byAWindowNobodyAssignedIsLetThrough() async {
