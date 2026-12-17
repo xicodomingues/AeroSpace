@@ -372,6 +372,62 @@ struct AssignNextWindowTest {
         assertEquals(tiles("home"), [1, 2])
         assertEquals(elsewhere.setAxFrameCalls.count, 0)
     }
+
+    private func assignedWindowOnHiddenWorkspace() async -> TestWindow {
+        focusWorkspace()
+        await assign("--app-id com.apple.TextEdit 8")
+        return await detect(2, app: edit)
+    }
+
+    @Test func testFocusTaken_byAnAssignedWindowIsHandedBackToTheOwnersWindow() async {
+        let window = await assignedWindowOnHiddenWorkspace()
+        edit.focusedWindow = window
+
+        assertEquals(refusesAssignedFocus(window), true)
+
+        assertEquals(TestApp.shared.focusedWindow?.windowId, 1)
+        assertEquals(globalFocus.windowOrNil?.windowId, 1)
+        assertEquals(Workspace.get(byName: "8").isVisible, false)
+    }
+
+    @Test func testFocusTaken_tenSecondsAfterDetectionIsLetThrough() async {
+        let window = await assignedWindowOnHiddenWorkspace()
+        clock.now += 9.9
+        assertEquals(refusesAssignedFocus(window), true)
+
+        clock.now += 0.1
+
+        assertEquals(refusesAssignedFocus(window), false)
+    }
+
+    @Test func testFocusTaken_anEleventhTimeIsLetThrough() async {
+        let window = await assignedWindowOnHiddenWorkspace()
+        for _ in 0 ..< 10 { assertEquals(refusesAssignedFocus(window), true) }
+
+        assertEquals(refusesAssignedFocus(window), false)
+    }
+
+    @Test func testFocusTaken_onceItsWorkspaceIsShownIsLetThrough() async {
+        let window = await assignedWindowOnHiddenWorkspace()
+        assertEquals(Workspace.get(byName: "8").focusWorkspace(), true)
+
+        assertEquals(refusesAssignedFocus(window), false)
+    }
+
+    @Test func testFocusTaken_byAWindowAssignedToTheShownWorkspaceIsLetThrough() async {
+        focusWorkspace()
+        await assign("--app-id com.apple.TextEdit home")
+        let window = await detect(2, app: edit)
+
+        assertEquals(refusesAssignedFocus(window), false)
+    }
+
+    @Test func testFocusTaken_byAWindowNobodyAssignedIsLetThrough() async {
+        focusWorkspace()
+        let window = TestWindow.new(id: 2, parent: Workspace.get(byName: "8").rootTilingContainer, app: edit)
+
+        assertEquals(refusesAssignedFocus(window), false)
+    }
 }
 
 @MainActor

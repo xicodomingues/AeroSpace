@@ -70,6 +70,38 @@ func applyAssignedWorkspace(to window: Window) {
     if record.fill && !isFloating && !workspace.isVisible {
         parkFilled(window, workspace)
     }
+    if !workspace.isVisible {
+        global_assignedFocusGuards[window.windowId] = AssignedFocusGuard(
+            deadline: assignNextWindowNow().addingTimeInterval(assignedFocusGuardSpan),
+            refusalsLeft: assignedFocusRefusals,
+        )
+    }
+}
+
+/// An app whose new window takes the native focus would otherwise make `updateFocusCache` show the hidden workspace
+/// the window was assigned to. Capped, so an app that keeps taking it wins in the end instead of fighting forever
+struct AssignedFocusGuard {
+    let deadline: Date
+    var refusalsLeft: Int
+}
+
+@MainActor var global_assignedFocusGuards: [OpaqueWindowId: AssignedFocusGuard] = [:]
+let assignedFocusGuardSpan: TimeInterval = 10
+let assignedFocusRefusals = 10
+
+/// True when the native focus on `window` is refused and handed back to the focused window
+@MainActor
+func refusesAssignedFocus(_ window: Window) -> Bool {
+    let now = assignNextWindowNow()
+    global_assignedFocusGuards = global_assignedFocusGuards.filter { $0.value.deadline > now }
+    guard var guarded = global_assignedFocusGuards[window.windowId], guarded.refusalsLeft > 0,
+          window.nodeWorkspace?.isVisible == false,
+          let current = globalFocus.windowOrNil, current !== window
+    else { return false }
+    guarded.refusalsLeft -= 1
+    global_assignedFocusGuards[window.windowId] = guarded
+    current.nativeFocus()
+    return true
 }
 
 @MainActor

@@ -71,6 +71,7 @@ func setUpWorkspacesForTests() {
 
     global_layoutForNextDetectedWindow = nil
     global_assignedWindows = []
+    global_assignedFocusGuards = [:]
     assignNextWindowNow = { Date() }
     TrayMenuModel.shared.isEnabled = true
     pendingCauses = []

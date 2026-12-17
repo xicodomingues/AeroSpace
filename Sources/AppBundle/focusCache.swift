@@ -9,6 +9,9 @@ import Common
     if nativeFocused?.parent is MacosPopupWindowsContainer {
         return
     }
+    if let nativeFocused, nativeFocused.windowId != lastKnownNativeFocusedWindowId, refusesAssignedFocus(nativeFocused) {
+        return
+    }
     if nativeFocused?.windowId != lastKnownNativeFocusedWindowId {
         _ = nativeFocused?.focusWindow()
         lastKnownNativeFocusedWindowId = nativeFocused?.windowId
