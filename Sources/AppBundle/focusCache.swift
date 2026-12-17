@@ -10,6 +10,8 @@ import Common
         return
     }
     if let nativeFocused, nativeFocused.windowId != lastKnownNativeFocusedWindowId, refusesAssignedFocus(nativeFocused) {
+        // With no window to hand the focus back to, macOS keeps it there: known, so later refreshes do not refuse again
+        if globalFocus.windowOrNil == nil { lastKnownNativeFocusedWindowId = nativeFocused.windowId }
         return
     }
     if nativeFocused?.windowId != lastKnownNativeFocusedWindowId {

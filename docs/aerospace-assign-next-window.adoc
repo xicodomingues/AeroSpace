@@ -9,7 +9,7 @@ include::util/man-attributes.adoc[]
 == Synopsis
 [verse]
 // tag::synopsis[]
-aerospace assign-next-window [-h|--help] [--app-id <bundle-id>] [--pid <pid>] [--timeout <seconds>] [--fill] [--] <workspace>
+aerospace assign-next-window [-h|--help] [--app-id <bundle-id>] [--pid <pid>] [--timeout <seconds>] [--fill] [--keep-focus] [--] <workspace>
 aerospace assign-next-window [-h|--help] [--app-id <bundle-id>] [--pid <pid>] --cancel [--] <workspace>
 
 // end::synopsis[]
@@ -37,6 +37,9 @@ include::./util/conditional-options-header.adoc[]
 --fill::
 When the workspace is not shown by any monitor, size the window like that workspace's monitor area less the outer gaps.
 The window is parked off screen before it grows, so it is never drawn bigger on screen.
+--keep-focus::
+When the workspace is not the focused one, do not follow the macOS focus to the window for 10 seconds after it appears,
+at most 10 times: the focus is handed back to the focused window, and no monitor's workspace changes.
 --cancel:: Drop the record made with the same `--app-id`, `--pid` and workspace.
 
 // =========================================================== Arguments

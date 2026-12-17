@@ -20,6 +20,7 @@ struct AssignNextWindowCommand: Command {
             pid: args.pid,
             workspace: workspace,
             fill: args.fill,
+            keepFocus: args.keepFocus,
             deadline: assignNextWindowNow().addingTimeInterval(args.timeoutOrDefault),
         ))
         return .succ
@@ -31,6 +32,7 @@ struct AssignedWindow {
     let pid: Int32?
     let workspace: String
     let fill: Bool
+    let keepFocus: Bool
     let deadline: Date
 }
 
@@ -70,7 +72,7 @@ func applyAssignedWorkspace(to window: Window) {
     if record.fill && !isFloating && !workspace.isVisible {
         parkFilled(window, workspace)
     }
-    if !workspace.isVisible {
+    if record.keepFocus && workspace !== globalFocus.workspace {
         global_assignedFocusGuards[window.windowId] = AssignedFocusGuard(
             deadline: assignNextWindowNow().addingTimeInterval(assignedFocusGuardSpan),
             refusalsLeft: assignedFocusRefusals,
@@ -78,8 +80,8 @@ func applyAssignedWorkspace(to window: Window) {
     }
 }
 
-/// An app whose new window takes the native focus would otherwise make `updateFocusCache` show the hidden workspace
-/// the window was assigned to. Capped, so an app that keeps taking it wins in the end instead of fighting forever
+/// An app whose new window takes the native focus would otherwise make `updateFocusCache` show the workspace the
+/// window was assigned to, or move the focus to the monitor showing it. Capped, so an app that keeps taking it wins in the end instead of fighting forever
 struct AssignedFocusGuard {
     let deadline: Date
     var refusalsLeft: Int
@@ -89,18 +91,17 @@ struct AssignedFocusGuard {
 let assignedFocusGuardSpan: TimeInterval = 10
 let assignedFocusRefusals = 10
 
-/// True when the native focus on `window` is refused and handed back to the focused window
+/// True when the native focus on `window` is refused; it is handed back to the focused window when there is one
 @MainActor
 func refusesAssignedFocus(_ window: Window) -> Bool {
     let now = assignNextWindowNow()
     global_assignedFocusGuards = global_assignedFocusGuards.filter { $0.value.deadline > now }
     guard var guarded = global_assignedFocusGuards[window.windowId], guarded.refusalsLeft > 0,
-          window.nodeWorkspace?.isVisible == false,
-          let current = globalFocus.windowOrNil, current !== window
+          let workspace = window.nodeWorkspace, workspace !== globalFocus.workspace
     else { return false }
     guarded.refusalsLeft -= 1
     global_assignedFocusGuards[window.windowId] = guarded
-    current.nativeFocus()
+    globalFocus.windowOrNil?.nativeFocus()
     return true
 }
 

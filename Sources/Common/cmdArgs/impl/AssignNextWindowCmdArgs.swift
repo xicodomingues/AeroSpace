@@ -9,6 +9,7 @@ public struct AssignNextWindowCmdArgs: CmdArgs {
             "--pid": singleValueSubArgParser(\.pid, "<pid>") { Int32($0).toResult("Can't convert to Int32") },
             "--timeout": singleValueSubArgParser(\.timeoutSeconds, "<seconds>", parseTimeoutSeconds),
             "--fill": trueBoolFlag(\.fill),
+            "--keep-focus": trueBoolFlag(\.keepFocus),
             "--cancel": trueBoolFlag(\.cancel),
         ],
         posArgs: [
@@ -21,6 +22,7 @@ public struct AssignNextWindowCmdArgs: CmdArgs {
     public var pid: Int32?
     public var timeoutSeconds: Double?
     public var fill: Bool = false
+    public var keepFocus: Bool = false
     public var cancel: Bool = false
     public var target: Lateinit<WorkspaceName> = .uninitialized
 }
@@ -34,6 +36,7 @@ func parseAssignNextWindowCmdArgs(_ args: StrArrSlice) -> ParsedCmd<AssignNextWi
     parseSpecificCmdArgs(AssignNextWindowCmdArgs(rawArgs: args), args)
         .filterNot("--cancel is incompatible with --fill") { $0.cancel && $0.fill }
         .filterNot("--cancel is incompatible with --timeout") { $0.cancel && $0.timeoutSeconds != nil }
+        .filterNot("--cancel is incompatible with --keep-focus") { $0.cancel && $0.keepFocus }
 }
 
 private func parseTimeoutSeconds(_ str: String) -> ResOrStr<Double> {

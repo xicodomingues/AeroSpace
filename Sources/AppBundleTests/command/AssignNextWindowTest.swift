@@ -49,7 +49,9 @@ struct AssignNextWindowTest {
         assertEquals(full.pid, 42)
         assertEquals(full.timeoutSeconds, 2.5)
         assertEquals(full.fill, true)
+        assertEquals(full.keepFocus, false)
         assertEquals(full.cancel, false)
+        assertEquals(parsedArgs("--keep-focus 8").keepFocus, true)
         assertEquals(full.target.val.raw, "8")
 
         let bare = parsedArgs("8")
@@ -99,6 +101,7 @@ struct AssignNextWindowTest {
             "assign-next-window --app-id",
             "assign-next-window --cancel --fill 8",
             "assign-next-window --cancel --timeout 3 8",
+            "assign-next-window --cancel --keep-focus 8",
             "assign-next-window 8 9",
         ] {
             #expect(parseCommand(bad).errorOrNil != nil, "\(bad)")
@@ -375,7 +378,7 @@ struct AssignNextWindowTest {
 
     private func assignedWindowOnHiddenWorkspace() async -> TestWindow {
         focusWorkspace()
-        await assign("--app-id com.apple.TextEdit 8")
+        await assign("--app-id com.apple.TextEdit --keep-focus 8")
         return await detect(2, app: edit)
     }
 
@@ -416,10 +419,31 @@ struct AssignNextWindowTest {
 
     @Test func testFocusTaken_byAWindowAssignedToTheShownWorkspaceIsLetThrough() async {
         focusWorkspace()
-        await assign("--app-id com.apple.TextEdit home")
+        await assign("--app-id com.apple.TextEdit --keep-focus home")
         let window = await detect(2, app: edit)
 
         assertEquals(refusesAssignedFocus(window), false)
+    }
+
+    @Test func testFocusTaken_byAWindowWhoseRecordHadNoKeepFocusIsLetThrough() async {
+        focusWorkspace()
+        await assign("--app-id com.apple.TextEdit 8")
+        let window = await detect(2, app: edit)
+
+        assertEquals(refusesAssignedFocus(window), false)
+    }
+
+    @Test func testFocusTaken_onAnEmptyFocusedWorkspaceIsStillRefused() async {
+        assertEquals(Workspace.get(byName: "home").focusWorkspace(), true)
+        await assign("--app-id com.apple.TextEdit --keep-focus 8")
+        let window = await detect(2, app: edit)
+        edit.focusedWindow = window
+
+        assertEquals(refusesAssignedFocus(window), true)
+
+        assertEquals(globalFocus.workspace.name, "home")
+        assertEquals(Workspace.get(byName: "8").isVisible, false)
+        assertEquals(edit.focusedWindow?.windowId, 2)
     }
 
     @Test func testFocusTaken_byAWindowNobodyAssignedIsLetThrough() async {

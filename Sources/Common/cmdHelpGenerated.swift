@@ -2,7 +2,7 @@
 // TO REGENERATE THE FILE RUN generate.sh
 
 let assign_next_window_help_generated = """
-    USAGE: assign-next-window [-h|--help] [--app-id <bundle-id>] [--pid <pid>] [--timeout <seconds>] [--fill] [--] <workspace>
+    USAGE: assign-next-window [-h|--help] [--app-id <bundle-id>] [--pid <pid>] [--timeout <seconds>] [--fill] [--keep-focus] [--] <workspace>
        OR: assign-next-window [-h|--help] [--app-id <bundle-id>] [--pid <pid>] --cancel [--] <workspace>
     """
 let balance_sizes_help_generated = """

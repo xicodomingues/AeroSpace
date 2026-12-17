@@ -8,7 +8,7 @@ aerospace -h;
 
 <subcommand> ::=
 
-    assign-next-window [--app-id <bundle-id>|--pid <pid>|--timeout <seconds>|--fill|--cancel]... <workspace> [--app-id <bundle-id>|--pid <pid>|--timeout <seconds>|--fill|--cancel]...
+    assign-next-window [--app-id <bundle-id>|--pid <pid>|--timeout <seconds>|--fill|--keep-focus|--cancel]... <workspace> [--app-id <bundle-id>|--pid <pid>|--timeout <seconds>|--fill|--keep-focus|--cancel]...
 
     | balance-sizes [--workspace <workspace>]
 
