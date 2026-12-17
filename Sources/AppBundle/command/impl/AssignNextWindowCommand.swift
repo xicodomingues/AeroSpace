@@ -101,6 +101,8 @@ func refusesAssignedFocus(_ window: Window) -> Bool {
     else { return false }
     guarded.refusalsLeft -= 1
     global_assignedFocusGuards[window.windowId] = guarded
+    // Else a hand-back to another window of the same app only activates the app, which leaves the new window key
+    (window.app as? MacApp)?.lastFocusedNativeWindowOpaqueId = window.windowId
     globalFocus.windowOrNil?.nativeFocus()
     return true
 }
